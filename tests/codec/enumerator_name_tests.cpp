@@ -1,7 +1,7 @@
 // scrydantic::name on an enumerator: the string it gives the enumerator in the
 // schema, in encoding, in decoding, and in the reason an unknown string is
-// rejected with, and every annotation on an enumerator that the compiler rejects,
-// with its diagnostic.
+// rejected with, and every annotation on an enumerator or on an enum that the
+// compiler rejects, with its diagnostic.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -215,6 +215,46 @@ struct HoldsDescribed {
   std::vector<Described> values;
 };
 
+// An enum takes the annotations that name its enumerators or describe its
+// schema. Those that only an object reads mean nothing on an enum.
+enum class[[
+  = scrydantic::rename_all{scrydantic::kebab_case}, = scrydantic::description{"Units"},
+  = scrydantic::title{"Unit"}, = scrydantic::format{"unit"}, = scrydantic::deprecated,
+  = scrydantic::keyword{"examples", R"(["degree-celsius"])"},
+  = scrydantic::keyword_string{"$comment", "SI"}, = note
+]] Unit : std::uint8_t {
+  degree_celsius,
+  kelvin,
+};
+
+enum class[[= scrydantic::transparent]] Wrapped : std::uint8_t {
+  value,
+};
+
+enum class[[= scrydantic::tag{"t"}]] TaggedEnum : std::uint8_t {
+  value,
+};
+
+enum class[[= scrydantic::skip_null]] SkippedEnum : std::uint8_t {
+  value,
+};
+
+enum class[[= scrydantic::ignore_unknown]] Lenient : std::uint8_t {
+  value,
+};
+
+enum class[[= scrydantic::check<&accept>]] CheckedEnum : std::uint8_t {
+  value,
+};
+
+enum class[[= scrydantic::range{.min = 0}]] BoundedEnum : std::uint8_t {
+  value,
+};
+
+struct HoldsWrapped {
+  std::optional<Wrapped> wrapped;
+};
+
 // Index-based rather than string_view::find: under AddressSanitizer GCC 16 cannot
 // constant-fold find's null check on an interior pointer of a static string.
 [[nodiscard]] consteval bool mentions(const std::string_view text,
@@ -268,5 +308,36 @@ static_assert(mentions(scrydantic::supported_value_diagnostic<HoldsDescribed>(),
                        "carries scrydantic::description"));
 // An annotation that is not Scrydantic's is no problem.
 static_assert(scrydantic::supported_value_diagnostic<Annotated>().empty());
+
+// Every annotation an enum gives a meaning to is accepted, beside one of the
+// program's own.
+static_assert(scrydantic::supported_value_diagnostic<Unit>().empty());
+static_assert(!scrydantic::SupportedValue<Wrapped>);
+static_assert(!scrydantic::Encodable<Wrapped>);
+static_assert(!scrydantic::Decodable<Wrapped>);
+static_assert(mentions(scrydantic::supported_value_diagnostic<Wrapped>(),
+                       "Wrapped carries scrydantic::transparent_t, which does not "
+                       "apply to enums; an enum takes only scrydantic::rename_all, "
+                       "description, title, format, deprecated, keyword, and "
+                       "keyword_string"));
+static_assert(mentions(scrydantic::encodable_diagnostic<TaggedEnum>(),
+                       "TaggedEnum carries scrydantic::tag, which does not apply "
+                       "to enums"));
+static_assert(mentions(scrydantic::decodable_diagnostic<SkippedEnum>(),
+                       "SkippedEnum carries scrydantic::skip_null_t, which does not "
+                       "apply to enums"));
+static_assert(mentions(scrydantic::supported_value_diagnostic<Lenient>(),
+                       "Lenient carries scrydantic::ignore_unknown_t, which does not "
+                       "apply to enums"));
+static_assert(mentions(scrydantic::supported_value_diagnostic<CheckedEnum>(),
+                       "CheckedEnum carries scrydantic::check_t, which does not "
+                       "apply to enums"));
+static_assert(mentions(scrydantic::supported_value_diagnostic<BoundedEnum>(),
+                       "BoundedEnum carries scrydantic::range, which does not "
+                       "apply to enums"));
+// Where the enum is a member's type, the path to the member comes first.
+static_assert(mentions(scrydantic::supported_value_diagnostic<HoldsWrapped>(),
+                       "HoldsWrapped::wrapped: {anonymous}::Wrapped carries "
+                       "scrydantic::transparent_t"));
 
 } // namespace

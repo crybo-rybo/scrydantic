@@ -246,7 +246,10 @@ An enum with one enumerator is a constant:
 `{"enum":["2.0"],"type":"string"}`, and a member of that type decodes from
 `"2.0"` and nothing else. Two enumerators of one enum cannot end with the same
 name, and `name` is the only Scrydantic annotation an enumerator takes; either
-mistake is a compile-time error.
+mistake is a compile-time error. The enum itself takes `rename_all` and the
+annotations that describe its schema (`description`, `title`, `format`,
+`deprecated`, `keyword`, `keyword_string`). Any other Scrydantic annotation on
+an enum, such as `transparent` or `tag`, is a compile-time error too.
 
 **Variants.** A `std::variant` is one of several types, and the JSON value
 itself says which. It can say so in two ways, and one variant may use both.
