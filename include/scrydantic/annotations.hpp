@@ -184,10 +184,10 @@ template <std::size_t Size> struct title : detail::fixed_text<Size> {
 /// @param value Title text whose extent is deduced.
 template <std::size_t Size> title(const char (&value)[Size]) -> title<Size>;
 
-/// Adds a keyword of your choosing to the schema of a data member, or of a
-/// class, with its value written as JSON: `format`, `examples`, `deprecated`, a
-/// vendor extension under `x-`, or any other keyword that Scrydantic has no
-/// annotation for.
+/// Adds a keyword of your choosing to the schema of a data member, a class, or
+/// a scoped enum, with its value written as JSON: `examples`, a vendor
+/// extension under `x-`, or any other keyword that Scrydantic has no annotation
+/// for.
 ///
 /// **It is written to the schema only.** Encoding and decoding neither read nor
 /// check it: like scrydantic::pattern, it is a statement to whoever reads the
