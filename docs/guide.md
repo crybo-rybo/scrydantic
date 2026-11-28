@@ -838,9 +838,9 @@ found[0].input_schema.text;
 //                "query":{"description":"Title or author","type":"string"}},
 //  "required":["query"],"type":"object"}
 
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune"})"});
+found[0].invoke(R"({"query":"dune"})");
 // calls search("dune"), so limit is 10
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune","limit":99})"})
+found[0].invoke(R"({"query":"dune","limit":99})")
     .error().model_message;
 // $.limit must be at most 50
 ```
@@ -895,7 +895,7 @@ auto stored = scrydantic::bind<^^documents>();
 stored[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"document":{}},
 //  "required":["document"],"type":"object"}
-stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null}})"})->text;
+stored[0].invoke(R"({"document":{"b":[1, 2.50],"a":null}})")->text;
 // "{\"a\":null,\"b\":[1,2.5]}"
 ```
 
@@ -1038,7 +1038,7 @@ std::string whoami(const Session& session) { return session.user; }
 }
 
 auto tools = scrydantic::bind<^^session_tools, Session>();
-tools[0].invoke(Session{"ada"}, scrydantic::Json{.text = "{}"}); // "ada"
+tools[0].invoke(Session{"ada"}, "{}"); // "ada"
 ```
 
 A tool that needs one thing from the host does not have to take the whole
@@ -1071,7 +1071,7 @@ auto desk_tools = scrydantic::bind<^^desk_tools, Desk>();
 desk_tools[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"name":{"type":"string"}},
 //  "required":["name"],"type":"object"}
-desk_tools[0].invoke(desk, scrydantic::Json{.text = R"({"name":"q3"})"});
+desk_tools[0].invoke(desk, R"({"name":"q3"})");
 // export_report("q3", *desk.database, desk.stop)
 ```
 
@@ -1103,7 +1103,7 @@ namespace desk_tools {
 void delete_report(std::string name, Admin admin);
 }
 
-desk_tools[1].invoke(Desk{.user = "bob"}, scrydantic::Json{.text = R"({"name":"q3"})"})
+desk_tools[1].invoke(Desk{.user = "bob"}, R"({"name":"q3"})")
     .error().model_message; // only an administrator may do this
 ```
 
@@ -1135,8 +1135,8 @@ A name the set does not hold gets a refusal that lists the names it does, which
 
 ```cpp
 auto set = scrydantic::ToolSet<>::make(scrydantic::bind<^^weather>());
-set->invoke("forecast", scrydantic::Json{.text = R"({"city":"Oslo","days":2})"});
-set->invoke("fly", scrydantic::Json{.text = "{}"}).error().model_message;
+set->invoke("forecast", R"({"city":"Oslo","days":2})");
+set->invoke("fly", "{}").error().model_message;
 // unknown tool "fly"; known tools: forecast
 
 set->find("forecast")->description; // Get the forecast for a city
@@ -1190,8 +1190,8 @@ struct Ticket { std::string title; };
 auto next_id = std::make_shared<std::atomic<std::int64_t>>(1);
 const auto open_ticket = scrydantic::bind_handler<Ticket>(
     [next_id](Ticket) { return next_id->fetch_add(1); });
-open_ticket(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
-open_ticket(scrydantic::Json{.text = R"({"title":"Oil the door"})"})->text; // 2
+open_ticket(R"({"title":"Fix the lamp"})")->text; // 1
+open_ticket(R"({"title":"Oil the door"})")->text; // 2
 ```
 
 `bind_handler` returns the handler alone, so it carries no schema. To list such
@@ -1223,7 +1223,7 @@ tool.invoke = [](const scrydantic::JsonView& arguments)
     -> scrydantic::Result<scrydantic::Json> {
   return scrydantic::Json{.text = std::to_string(arguments.size())};
 };
-tool.invoke(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
+tool.invoke(R"({"title":"Fix the lamp"})")->text; // 1
 ```
 
 **Without handlers.** `describe<^^ns>()`, or `describe<Toolbox>()` for a
