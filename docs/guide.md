@@ -493,9 +493,9 @@ description sits beside the `anyOf`, and the type's stays on the value's schema
 inside it. A recursive class's description is on its entry under `$defs`, and a
 member's own sits beside the `$ref`.
 
-**Titles.** `title{"..."}` gives a member's schema, or a class's, a `title`: a
-label that a form or generated documentation shows. Scrydantic never makes one
-up from an identifier.
+**Titles.** `title{"..."}` gives a member's schema, a class's, or an enum's a
+`title`: a label that a form or generated documentation shows. Scrydantic never
+makes one up from an identifier.
 
 ```cpp
 struct [[= scrydantic::title{"Postal address"}]] Address {
@@ -570,8 +570,8 @@ an object in it are not sorted, and its numbers are not respelled, so write the
 value in canonical form if the whole schema must be canonical. The keyword
 itself is sorted among the schema's other keywords.
 
-A member or a class can carry several keywords, each with a key of its own. A
-key that Scrydantic writes itself is a compile error on any member or class:
+A member, a class, or an enum can carry several keywords, each with a key of
+its own. A key that Scrydantic writes itself is a compile error on any of them:
 `type`, `enum`, `anyOf`, `items`, `properties`, `required`,
 `additionalProperties`, `$ref`, `$defs`, `description`, `title`, `default`, and
 the constraint keywords. A custom keyword goes where a title goes. A class's
@@ -888,10 +888,10 @@ which become the members of the argument object, or one aggregate, which is the
 argument object.
 
 A parameter in a list takes the annotations that a member takes, and they mean
-the same there: `description`, `name`, `title`, `keyword`, `keyword_string`, the
-constraints, `check`, and `skip_null` on a `std::optional` parameter. A
-parameter with a default argument is optional. The input may leave it out, and
-the call then uses the function's own default:
+the same there: `description`, `name`, `title`, `format`, `deprecated`,
+`keyword`, `keyword_string`, the constraints, `check`, and `skip_null` on a
+`std::optional` parameter. A parameter with a default argument is optional. The
+input may leave it out, and the call then uses the function's own default:
 
 ```cpp
 namespace catalog {
