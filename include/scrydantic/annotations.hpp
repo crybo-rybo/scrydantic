@@ -685,9 +685,12 @@ struct validator_t {};
 /// The function must be public, non-deleted, and return `scrydantic::Status`,
 /// taking either no parameters on a `const` (non-`&&`) member function, one
 /// `this const Class&` explicit object parameter, or one `const Class&`
-/// parameter on a `static` member function. Several annotated member functions
-/// run in declaration order after any `scrydantic::check<&fn>` on the class,
-/// stopping at the first rejection, during both `decode()` and `validate()`.
+/// parameter on a `static` member function. It must not be a template, which
+/// `this const auto&` makes it: the annotations of a template cannot be read,
+/// so the function is skipped with no diagnostic. Several annotated member
+/// functions run in declaration order after any `scrydantic::check<&fn>` on the
+/// class, stopping at the first rejection, during both `decode()` and
+/// `validate()`.
 inline constexpr validator_t validator{};
 
 } // namespace scrydantic
