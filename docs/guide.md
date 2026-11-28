@@ -803,7 +803,9 @@ A validator is a function that takes `const T&` and returns a `Status`.
 constraints. On a class, it runs on the whole object after every member has
 decoded. Inside a class, annotate a public `const` member function (or a
 `static` / `this const Class&` member function) with `validator` to avoid
-forward-declaring the class and a free function. Return
+forward-declaring the class and a free function. The function cannot be a
+template, and `this const auto&` makes it one: a template's annotations cannot
+be read, so its `validator` is ignored and the function never runs. Return
 `fail(model_text, host_text)` to reject a value; `fail` converts implicitly to
 `Status` and any `Result<T>`. The model sees only `model_text`, and your logs
 get `host_text`:
