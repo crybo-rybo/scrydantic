@@ -564,11 +564,13 @@ struct transparent_t {};
 /// ```
 ///
 /// The class must be a plain aggregate with no base classes and exactly one
-/// public data member. Constraints and validators on that member, as well as
-/// class-level `check<&fn>` and `[[= scrydantic::validator]]` member functions
-/// on the wrapper, run on decode and `validate()` at the wrapper's path. Schema
-/// metadata (`description`, `title`, `format`, `deprecated`, `keyword`) on an
-/// outer member overrides the wrapper's own for the same keyword.
+/// public data member, which is not a `std::optional`: where the value may be
+/// null, hold the wrapper in one, as `std::optional<Port>`. Constraints and
+/// validators on that member, as well as class-level `check<&fn>` and
+/// `[[= scrydantic::validator]]` member functions on the wrapper, run on decode
+/// and `validate()` at the wrapper's path. Schema metadata (`description`,
+/// `title`, `format`, `deprecated`, `keyword`) on an outer member overrides the
+/// wrapper's own for the same keyword.
 inline constexpr transparent_t transparent{};
 
 /// Bounds an integer or floating-point data member, as JSON Schema's `minimum`,

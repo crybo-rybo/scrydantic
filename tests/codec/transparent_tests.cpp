@@ -82,8 +82,8 @@ struct[[= scrydantic::transparent]] MaybeText {
   std::optional<std::string> value;
 };
 
-struct NestedOptional {
-  std::optional<MaybeText> bad;
+struct HoldsMaybeText {
+  std::optional<MaybeText> text;
 };
 
 struct[[= scrydantic::transparent]][[= scrydantic::transparent]] DoubleTransparent {
@@ -304,8 +304,15 @@ TEST_CASE("transparent wrappers work as lone tool parameters and validated resul
 TEST_CASE("invalid transparent wrapper combinations are diagnosed") {
   CHECK(scrydantic::supported_value_diagnostic<DoubleTransparent>().contains(
       "has more than one scrydantic::transparent annotation"));
-  CHECK(scrydantic::supported_value_diagnostic<NestedOptional>().contains(
-      "nests std::optional directly"));
+  // A wrapper is not an optional, so the optional goes around it, and the
+  // diagnostic says so wherever the wrapper is reached.
+  constexpr std::string_view optional_member =
+      "is a std::optional, which the sole member of a scrydantic::transparent "
+      "wrapper cannot be; hold the value itself, and write "
+      "std::optional<{anonymous}::MaybeText> where it may be null";
+  CHECK(scrydantic::supported_value_diagnostic<MaybeText>().contains(optional_member));
+  CHECK(scrydantic::supported_value_diagnostic<HoldsMaybeText>().contains(
+      optional_member));
 }
 
 } // namespace
