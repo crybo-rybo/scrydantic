@@ -908,9 +908,9 @@ found[0].input_schema.text;
 //                "query":{"description":"Title or author","type":"string"}},
 //  "required":["query"],"type":"object"}
 
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune"})"});
+found[0].invoke(R"({"query":"dune"})");
 // calls search("dune"), so limit is 10
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune","limit":99})"})
+found[0].invoke(R"({"query":"dune","limit":99})")
     .error().model_message;
 // $.limit must be at most 50
 ```
@@ -965,7 +965,7 @@ auto stored = scrydantic::bind<^^documents>();
 stored[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"document":{}},
 //  "required":["document"],"type":"object"}
-stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null}})"})->text;
+stored[0].invoke(R"({"document":{"b":[1, 2.50],"a":null}})")->text;
 // "{\"a\":null,\"b\":[1,2.5]}"
 ```
 
@@ -973,7 +973,8 @@ stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null
 `void`, or `Status`. `void` and a successful `Status` return `{}`. A returned
 `Json`, alone or as a member, is checked and then sent as the tool wrote it. To
 refuse a call with a message for the model, return
-`std::unexpected(tool_error("..."))`.
+`fail("...")`, as a validator does. For code that needs the `Error` itself,
+`tool_error()` builds it: it is `rejection()` under the name a tool uses.
 
 A tool that returns `T` or `Result<T>` publishes `schema_v<T>` as its
 `output_schema`, for a host that lists what its tools return beside what they
@@ -994,7 +995,7 @@ failure. A host tells them apart by `issues` and `model_message`:
 | Failure | `issues` | `model_message` |
 |---|---|---|
 | The arguments did not decode, or a validator rejected them. | not empty | describes the issues |
-| The tool refused the call with `tool_error()`. | empty | the tool's text for the model |
+| The tool refused the call with `fail()`. | empty | the tool's text for the model |
 | The result broke a constraint or failed a validator of its own type, or could not be encoded. This is a host-side bug. | empty | empty |
 
 `message` has the host's text. For example:
@@ -1004,8 +1005,7 @@ namespace notes {
 [[= scrydantic::tool{"Read a note"}]]
 scrydantic::Result<std::string> read(std::int32_t id) {
   if (id == 0) {
-    return std::unexpected(
-        scrydantic::tool_error("no note has id 0", "notes table has no row 0"));
+    return scrydantic::fail("no note has id 0", "notes table has no row 0");
   }
   return std::string{"\xC3"}; // a stored note cut off inside a character
 }
@@ -1074,10 +1074,10 @@ A tool may throw a type that does not derive from `std::exception`. A host that
 runs tools it did not write adds `catch (...)`.
 
 `invoke` returns a tool's own `Error` unchanged, so the table holds only when a
-tool refuses with `tool_error()` and gives the model some text. If a tool returns
+tool refuses with `fail()` and gives the model some text. If a tool returns
 the error from its own `decode` call, it looks like bad arguments. If it calls
-`tool_error("")`, it looks like a host-side bug. To avoid this, wrap the
-error in `tool_error()` with text of your own.
+`fail("")`, it looks like a host-side bug. To avoid this, return `fail()` with
+text of your own.
 
 **Toolboxes.** `bind(std::shared_ptr<T>)` binds the tool member functions of
 an object. Each handler keeps the object alive:
@@ -1108,7 +1108,7 @@ std::string whoami(const Session& session) { return session.user; }
 }
 
 auto tools = scrydantic::bind<^^session_tools, Session>();
-tools[0].invoke(Session{"ada"}, scrydantic::Json{.text = "{}"}); // "ada"
+tools[0].invoke(Session{"ada"}, "{}"); // "ada"
 ```
 
 A tool that needs one thing from the host does not have to take the whole
@@ -1141,7 +1141,7 @@ auto desk_tools = scrydantic::bind<^^desk_tools, Desk>();
 desk_tools[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"name":{"type":"string"}},
 //  "required":["name"],"type":"object"}
-desk_tools[0].invoke(desk, scrydantic::Json{.text = R"({"name":"q3"})"});
+desk_tools[0].invoke(desk, R"({"name":"q3"})");
 // export_report("q3", *desk.database, desk.stop)
 ```
 
@@ -1161,8 +1161,7 @@ struct Admin { std::string name; };
 template <> struct scrydantic::supplier<Admin, Desk> {
   static scrydantic::Result<Admin> supply(const Desk& desk) {
     if (desk.user != "ada") {
-      return std::unexpected(
-          scrydantic::tool_error("only an administrator may do this"));
+      return scrydantic::fail("only an administrator may do this");
     }
     return Admin{desk.user};
   }
@@ -1173,7 +1172,7 @@ namespace desk_tools {
 void delete_report(std::string name, Admin admin);
 }
 
-desk_tools[1].invoke(Desk{.user = "bob"}, scrydantic::Json{.text = R"({"name":"q3"})"})
+desk_tools[1].invoke(Desk{.user = "bob"}, R"({"name":"q3"})")
     .error().model_message; // only an administrator may do this
 ```
 
@@ -1205,8 +1204,8 @@ A name the set does not hold gets a refusal that lists the names it does, which
 
 ```cpp
 auto set = scrydantic::ToolSet<>::make(scrydantic::bind<^^weather>());
-set->invoke("forecast", scrydantic::Json{.text = R"({"city":"Oslo","days":2})"});
-set->invoke("fly", scrydantic::Json{.text = "{}"}).error().model_message;
+set->invoke("forecast", R"({"city":"Oslo","days":2})");
+set->invoke("fly", "{}").error().model_message;
 // unknown tool "fly"; known tools: forecast
 
 set->find("forecast")->description; // Get the forecast for a city
@@ -1260,8 +1259,8 @@ struct Ticket { std::string title; };
 auto next_id = std::make_shared<std::atomic<std::int64_t>>(1);
 const auto open_ticket = scrydantic::bind_handler<Ticket>(
     [next_id](Ticket) { return next_id->fetch_add(1); });
-open_ticket(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
-open_ticket(scrydantic::Json{.text = R"({"title":"Oil the door"})"})->text; // 2
+open_ticket(R"({"title":"Fix the lamp"})")->text; // 1
+open_ticket(R"({"title":"Oil the door"})")->text; // 2
 ```
 
 `bind_handler` returns the handler alone, so it carries no schema. To list such
@@ -1293,7 +1292,7 @@ tool.invoke = [](const scrydantic::JsonView& arguments)
     -> scrydantic::Result<scrydantic::Json> {
   return scrydantic::Json{.text = std::to_string(arguments.size())};
 };
-tool.invoke(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
+tool.invoke(R"({"title":"Fix the lamp"})")->text; // 1
 ```
 
 **Without handlers.** `describe<^^ns>()`, or `describe<Toolbox>()` for a
