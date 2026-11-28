@@ -288,7 +288,7 @@ scrydantic_add_compile_fail_test(
 scrydantic_add_compile_fail_test(
   variant-two-integers
   variant_two_integers.cpp
-  "does not satisfy scrydantic::Encodable: Counter::value: std::variant<int, long int> has alternatives int and long int that share the JSON kind integer"
+  "does not satisfy scrydantic::Encodable: Counter::value: std::variant<short int, int> has alternatives short int and int that share the JSON kind integer"
 )
 scrydantic_add_compile_fail_test(
   variant-map-and-aggregate
@@ -449,6 +449,11 @@ scrydantic_add_compile_fail_test(
   two-rename-all
   two_rename_all.cpp
   "does not satisfy scrydantic::SupportedValue: Limits has more than one scrydantic::rename_all annotation"
+)
+scrydantic_add_compile_fail_test(
+  transparent-on-enum
+  transparent_on_enum.cpp
+  "does not satisfy scrydantic::SupportedValue: Reading::unit: Unit carries scrydantic::transparent_t, which does not apply to enums; an enum takes only scrydantic::rename_all, description, title, format, deprecated, keyword, and keyword_string"
 )
 scrydantic_add_compile_fail_test(
   two-rename-all-enum
