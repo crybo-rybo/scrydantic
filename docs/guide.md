@@ -1067,11 +1067,11 @@ namespace desk_tools {
 Report export_report(std::string name, const Database& db, std::stop_token stop);
 }
 
-auto desk_tools = scrydantic::bind<^^desk_tools, Desk>();
-desk_tools[0].input_schema.text;
+auto bound = scrydantic::bind<^^desk_tools, Desk>();
+bound[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"name":{"type":"string"}},
 //  "required":["name"],"type":"object"}
-desk_tools[0].invoke(desk, R"({"name":"q3"})");
+bound[0].invoke(desk, R"({"name":"q3"})");
 // export_report("q3", *desk.database, desk.stop)
 ```
 
@@ -1103,7 +1103,8 @@ namespace desk_tools {
 void delete_report(std::string name, Admin admin);
 }
 
-desk_tools[1].invoke(Desk{.user = "bob"}, R"({"name":"q3"})")
+auto rebound = scrydantic::bind<^^desk_tools, Desk>(); // delete_report too
+rebound[1].invoke(Desk{.user = "bob"}, R"({"name":"q3"})")
     .error().model_message; // only an administrator may do this
 ```
 
