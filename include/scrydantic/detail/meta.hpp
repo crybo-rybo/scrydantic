@@ -299,6 +299,9 @@ private:
     if (!std::meta::is_scoped_enum_type(type)) {
       return problem(path, type, "is an unscoped enum; reflected enums are enum class");
     }
+    if (auto text = check_enum_annotations(type, path); !text.empty()) {
+      return text;
+    }
     if (annotation_count(type, ^^rename_all) > 1) {
       return problem(path, type, "has more than one scrydantic::rename_all annotation");
     }
@@ -322,6 +325,31 @@ private:
       return text;
     }
     return check_enumerator_names(type, path);
+  }
+
+  // An enum takes the annotations that name its enumerators or describe its
+  // schema, and no other of Scrydantic's. As for an enumerator, the test is the
+  // namespace the annotation's type is declared in, so one added later is
+  // rejected here until an enum gives it a meaning.
+  static consteval std::string check_enum_annotations(const std::meta::info type,
+                                                      const std::string& path) {
+    for (const auto annotation : std::meta::annotations_of(type)) {
+      const auto own = own_annotation_name(annotation);
+      if (!own.empty() && !annotation_matches(annotation, ^^rename_all) &&
+          !annotation_matches(annotation, ^^description) &&
+          !annotation_matches(annotation, ^^title) &&
+          !annotation_matches(annotation, ^^format) &&
+          !annotation_matches(annotation, ^^deprecated_t) &&
+          !annotation_matches(annotation, ^^keyword) &&
+          !annotation_matches(annotation, ^^keyword_string)) {
+        return problem(path, type,
+                       "carries " + own +
+                           ", which does not apply to enums; an enum takes only "
+                           "scrydantic::rename_all, description, title, format, "
+                           "deprecated, keyword, and keyword_string");
+      }
+    }
+    return {};
   }
 
   // An enumerator takes scrydantic::name and no other annotation of

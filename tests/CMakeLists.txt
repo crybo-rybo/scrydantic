@@ -451,6 +451,11 @@ scrydantic_add_compile_fail_test(
   "does not satisfy scrydantic::SupportedValue: Limits has more than one scrydantic::rename_all annotation"
 )
 scrydantic_add_compile_fail_test(
+  transparent-on-enum
+  transparent_on_enum.cpp
+  "does not satisfy scrydantic::SupportedValue: Reading::unit: Unit carries scrydantic::transparent_t, which does not apply to enums; an enum takes only scrydantic::rename_all, description, title, format, deprecated, keyword, and keyword_string"
+)
+scrydantic_add_compile_fail_test(
   two-rename-all-enum
   two_rename_all_enum.cpp
   "does not satisfy scrydantic::Decodable: Gauge::level: Level has more than one scrydantic::rename_all annotation"
