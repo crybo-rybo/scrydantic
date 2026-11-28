@@ -116,7 +116,7 @@ and its name: `struct [[= scrydantic::skip_null]] Profile { ... };`.
 
 | Annotation | Goes on | What it does |
 |---|---|---|
-| `description{"..."}` | member, class, enum | Sets `description` in the schema. A member's own description overrides its type's. |
+| `description{"..."}` | member, class, enum | Sets `description` in the schema. A member's own description replaces its type's where the two would share a schema. See [Schemas](#schemas). |
 | `title{"..."}` | member, class, enum | Sets the `title` of the member's, class's, or enum's schema. It is written to the schema only. |
 | `format{"..."}` | member, class, enum | Sets `format` (e.g. `"date-time"`, `"email"`, `"uri"`) in the schema. Written to the schema only. |
 | `deprecated` | member, class, enum | Marks the schema `"deprecated":true`. Written to the schema only. |
@@ -464,6 +464,35 @@ member's constraints, as decoding does not check an absent member:
 `"minimum":1`. Give such a member an initializer within its range, or none,
 which makes it required.
 
+**Descriptions.** `description{"..."}` gives a member's schema, a class's, or
+an enum's a `description`: what the value means, for a model or a person to
+read.
+
+```cpp
+enum class [[= scrydantic::description{"Temperature unit"}]] Unit { celsius, fahrenheit };
+
+struct [[= scrydantic::description{"A thermostat setting"}]] Setting {
+  Unit unit;
+  [[= scrydantic::description{"Unit the display shows"}]] Unit shown;
+};
+
+scrydantic::schema_v<Setting>
+// {"additionalProperties":false,"description":"A thermostat setting",
+//  "properties":{"shown":{"description":"Unit the display shows",
+//                         "enum":["celsius","fahrenheit"],"type":"string"},
+//                "unit":{"description":"Temperature unit",
+//                        "enum":["celsius","fahrenheit"],"type":"string"}},
+//  "required":["shown","unit"],"type":"object"}
+```
+
+A class's or an enum's description is on its schema wherever the type appears,
+as on `unit`. A member's own description goes on the member's schema. For a
+member of the type itself, that is the type's schema, so the member's
+description replaces the type's, as on `shown`. A `std::optional` member's
+description sits beside the `anyOf`, and the type's stays on the value's schema
+inside it. A recursive class's description is on its entry under `$defs`, and a
+member's own sits beside the `$ref`.
+
 **Titles.** `title{"..."}` gives a member's schema, or a class's, a `title`: a
 label that a form or generated documentation shows. Scrydantic never makes one
 up from an identifier.
@@ -485,29 +514,55 @@ member a title goes with the value's schema, inside the `anyOf`, as a
 constraint does. An optional variant has no schema of its own inside the
 `anyOf`, so its title is beside it.
 
+**Formats and deprecation.** `format{"..."}` gives a schema a `format`, such as
+`"date-time"`, `"email"`, or `"uri"`. `deprecated` marks a schema
+`"deprecated":true`. Both go on a member, a class, or an enum, and both go
+where a title goes:
+
+```cpp
+struct Event {
+  [[= scrydantic::format{"date-time"}]] std::string at;
+  [[= scrydantic::deprecated]] std::optional<std::string> room;
+};
+
+scrydantic::schema_v<Event>
+// {"additionalProperties":false,
+//  "properties":{"at":{"format":"date-time","type":"string"},
+//                "room":{"anyOf":[{"deprecated":true,"type":"string"},{"type":"null"}]}},
+//  "required":["at","room"],"type":"object"}
+```
+
+Both are written to the schema only. Decoding does not check a format: an `at`
+that is not a date decodes. A deprecated member decodes and encodes as any
+other does. If you rely on a format, check it in a validator too.
+
+`format{"date-time"}` is `keyword_string{"format", "date-time"}`, and
+`deprecated` is `keyword{"deprecated", "true"}`. Either one beside a keyword of
+the same key, on one member, class, or enum, is a compile error. So is an empty
+`format`.
+
 **Custom keywords.** `keyword{"key", "json"}` adds any other keyword to a
-member's schema, or a class's: `format`, `examples`, `deprecated`, or a vendor
-extension under `x-`. Its value is JSON text. `keyword_string{"key", "text"}`
-is the same for a value that is a string, and takes the text as it is:
+member's schema, a class's, or an enum's: `examples`, a vendor extension under
+`x-`, or any keyword Scrydantic has no annotation for. Its value is JSON text.
+`keyword_string{"key", "text"}` is the same for a value that is a string, and
+takes the text as it is:
 
 ```cpp
 struct Query {
-  [[= scrydantic::keyword_string{"format", "date-time"}]] std::string since;
   [[= scrydantic::keyword{"examples", R"(["us-west1","eu-north1"])"}]] std::string zone;
-  [[= scrydantic::keyword{"x-header", R"("Region")"}]] std::string region;
+  [[= scrydantic::keyword_string{"x-header", "Region"}]] std::string region;
 };
 
 scrydantic::schema_v<Query>
 // {"additionalProperties":false,
 //  "properties":{"region":{"type":"string","x-header":"Region"},
-//                "since":{"format":"date-time","type":"string"},
 //                "zone":{"examples":["us-west1","eu-north1"],"type":"string"}},
-//  "required":["region","since","zone"],"type":"object"}
+//  "required":["region","zone"],"type":"object"}
 ```
 
 Like `pattern`, a custom keyword is written to the schema only. Decoding does
-not check it: a `since` that is not a date decodes. If you rely on a keyword,
-check it in a validator too.
+not check it: a `zone` that is not one of its examples decodes. If you rely on
+a keyword, check it in a validator too.
 
 The value must be exactly one JSON value, or the type does not compile. It is
 written as you wrote it, without the whitespace between its tokens. The keys of
