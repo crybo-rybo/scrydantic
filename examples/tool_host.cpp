@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <expected>
 #include <iostream>
 #include <memory>
 #include <scrydantic/scrydantic.hpp>
@@ -58,7 +57,7 @@ public:
     = scrydantic::tool{"Write a note"}, = scrydantic::name{"write_note"}
   ]] scrydantic::Status write(std::string text) {
     if (text.empty()) {
-      return std::unexpected(scrydantic::tool_error("a note needs text"));
+      return scrydantic::fail("a note needs text");
     }
     notes_.push_back(std::move(text));
     return {};

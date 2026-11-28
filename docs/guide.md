@@ -916,7 +916,8 @@ stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null
 `void`, or `Status`. `void` and a successful `Status` return `{}`. A returned
 `Json`, alone or as a member, is checked and then sent as the tool wrote it. To
 refuse a call with a message for the model, return
-`std::unexpected(tool_error("..."))`.
+`fail("...")`, as a validator does. For code that needs the `Error` itself,
+`tool_error()` builds it: it is `rejection()` under the name a tool uses.
 
 A tool that returns `T` or `Result<T>` publishes `schema_v<T>` as its
 `output_schema`, for a host that lists what its tools return beside what they
@@ -937,7 +938,7 @@ failure. A host tells them apart by `issues` and `model_message`:
 | Failure | `issues` | `model_message` |
 |---|---|---|
 | The arguments did not decode, or a validator rejected them. | not empty | describes the issues |
-| The tool refused the call with `tool_error()`. | empty | the tool's text for the model |
+| The tool refused the call with `fail()`. | empty | the tool's text for the model |
 | The result broke a constraint or failed a validator of its own type, or could not be encoded. This is a host-side bug. | empty | empty |
 
 `message` has the host's text. For example:
@@ -947,8 +948,7 @@ namespace notes {
 [[= scrydantic::tool{"Read a note"}]]
 scrydantic::Result<std::string> read(std::int32_t id) {
   if (id == 0) {
-    return std::unexpected(
-        scrydantic::tool_error("no note has id 0", "notes table has no row 0"));
+    return scrydantic::fail("no note has id 0", "notes table has no row 0");
   }
   return std::string{"\xC3"}; // a stored note cut off inside a character
 }
@@ -1017,10 +1017,10 @@ A tool may throw a type that does not derive from `std::exception`. A host that
 runs tools it did not write adds `catch (...)`.
 
 `invoke` returns a tool's own `Error` unchanged, so the table holds only when a
-tool refuses with `tool_error()` and gives the model some text. If a tool returns
+tool refuses with `fail()` and gives the model some text. If a tool returns
 the error from its own `decode` call, it looks like bad arguments. If it calls
-`tool_error("")`, it looks like a host-side bug. To avoid this, wrap the
-error in `tool_error()` with text of your own.
+`fail("")`, it looks like a host-side bug. To avoid this, return `fail()` with
+text of your own.
 
 **Toolboxes.** `bind(std::shared_ptr<T>)` binds the tool member functions of
 an object. Each handler keeps the object alive:
@@ -1104,8 +1104,7 @@ struct Admin { std::string name; };
 template <> struct scrydantic::supplier<Admin, Desk> {
   static scrydantic::Result<Admin> supply(const Desk& desk) {
     if (desk.user != "ada") {
-      return std::unexpected(
-          scrydantic::tool_error("only an administrator may do this"));
+      return scrydantic::fail("only an administrator may do this");
     }
     return Admin{desk.user};
   }
