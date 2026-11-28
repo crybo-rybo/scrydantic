@@ -46,7 +46,7 @@ int add(int a, int b) { return a + b; }
 auto bound = scrydantic::bind<^^tools>();
 bound[0].name;                    // "add"
 bound[0].input_schema.text;       // {"additionalProperties":false,"properties":{"a":...
-bound[0].invoke(scrydantic::Json{.text = R"({"a":2,"b":3})"})->text;  // "5"
+bound[0].invoke(R"({"a":2,"b":3})")->text;  // "5"
 ```
 
 **[Read the guide](docs/guide.md)** for the supported types, the annotations,
@@ -69,14 +69,14 @@ include(FetchContent)
 FetchContent_Declare(
   scrydantic
   GIT_REPOSITORY https://github.com/crybo-rybo/scrydantic.git
-  GIT_TAG v0.3.2
+  GIT_TAG v0.4.0
 )
 FetchContent_MakeAvailable(scrydantic)
 target_link_libraries(my_app PRIVATE scrydantic::scrydantic)
 ```
 
 Or install it (`cmake --install build/dev --prefix <prefix>`) and use
-`find_package(scrydantic 0.3 CONFIG REQUIRED)`.
+`find_package(scrydantic 0.4 CONFIG REQUIRED)`.
 
 The `scrydantic::scrydantic` target turns on C++26 and `-freflection` for you.
 Scrydantic is pre-1.0, so a minor release can change the API.

@@ -127,9 +127,12 @@ template <std::size_t Size> struct description;
 /// @return Annotation equal to the one the literal form would build.
 template <const std::string_view& View> [[nodiscard]] consteval auto description_of();
 
-/// Fixed-string payload for Scrydantic's P3394 parameter-description annotation.
+/// Fixed-string payload for Scrydantic's P3394 description annotation.
 ///
-/// Applies to data members; the text becomes the member schema's `description`.
+/// Applies to data members, tool parameters, classes, and scoped enums; the
+/// text becomes the schema's `description`. On a class or enum it appears on
+/// the type's schema wherever it is written, unless a member of that type sets
+/// a description of its own.
 /// @tparam Size Character-array extent including the null terminator.
 template <std::size_t Size> struct description : detail::fixed_text<Size> {
   using detail::fixed_text<Size>::fixed_text;
@@ -181,10 +184,10 @@ template <std::size_t Size> struct title : detail::fixed_text<Size> {
 /// @param value Title text whose extent is deduced.
 template <std::size_t Size> title(const char (&value)[Size]) -> title<Size>;
 
-/// Adds a keyword of your choosing to the schema of a data member, or of a
-/// class, with its value written as JSON: `format`, `examples`, `deprecated`, a
-/// vendor extension under `x-`, or any other keyword that Scrydantic has no
-/// annotation for.
+/// Adds a keyword of your choosing to the schema of a data member, a class, or
+/// a scoped enum, with its value written as JSON: `examples`, a vendor
+/// extension under `x-`, or any other keyword that Scrydantic has no annotation
+/// for.
 ///
 /// **It is written to the schema only.** Encoding and decoding neither read nor
 /// check it: like scrydantic::pattern, it is a statement to whoever reads the
@@ -262,6 +265,36 @@ template <std::size_t KeySize, std::size_t ValueSize> struct keyword_string {
 template <std::size_t KeySize, std::size_t ValueSize>
 keyword_string(const char (&key)[KeySize], const char (&value)[ValueSize])
     -> keyword_string<KeySize, ValueSize>;
+
+/// Gives a schema a JSON Schema `format`, such as `"date-time"`, `"email"`, or
+/// `"uri"`.
+///
+/// **It is written to the schema only.** Encoding and decoding neither read nor
+/// check it; check the value in a `scrydantic::check` validator if the host
+/// relies on it. Equivalent to `keyword_string{"format", "..."}`, and collides
+/// with one on the same entity. Applies to data members, tool parameters,
+/// classes, and scoped enums.
+/// @tparam Size Character-array extent including the null terminator.
+template <std::size_t Size> struct format : detail::fixed_text<Size> {
+  static_assert(Size > 1, "scrydantic::format must not be empty");
+
+  using detail::fixed_text<Size>::fixed_text;
+};
+
+/// Deduces a format extent from a string literal.
+/// @param value Format text whose extent is deduced.
+template <std::size_t Size> format(const char (&value)[Size]) -> format<Size>;
+
+/// Type of the deprecated annotation.
+struct deprecated_t {};
+
+/// Marks a member, tool parameter, class, or scoped enum as `"deprecated":true`
+/// in its generated JSON Schema.
+///
+/// **It is written to the schema only.** Encoding and decoding still accept and
+/// write the value. Equivalent to `keyword{"deprecated", "true"}`, and collides
+/// with one on the same entity.
+inline constexpr deprecated_t deprecated{};
 
 /// Overrides the JSON key of one data member, the JSON string of one enumerator,
 /// or the name of one tool function.
@@ -508,6 +541,38 @@ struct flatten_t {};
 /// value, which it does not have.
 inline constexpr flatten_t flatten{};
 
+/// Type of the transparent annotation.
+struct transparent_t {};
+
+/// Makes a single-member aggregate represent its sole data member directly in
+/// JSON and JSON Schema, with no enclosing object.
+///
+/// Use it to define reusable constrained or validated domain types once and use
+/// them across models and tool parameters with strong C++ type safety:
+///
+/// ```cpp
+/// struct [[= scrydantic::transparent]] Port {
+///   [[= scrydantic::range{.min = 1, .max = 65535}]] std::uint16_t value{};
+/// };
+///
+/// struct Server {
+///   std::string host;
+///   Port port{.value = 8080};
+/// };
+/// // Encodes as {"host":"localhost","port":8080}
+/// // Schema of port: {"default":8080,"maximum":65535,"minimum":1,"type":"integer"}
+/// ```
+///
+/// The class must be a plain aggregate with no base classes and exactly one
+/// public data member, which is not a `std::optional`: where the value may be
+/// null, hold the wrapper in one, as `std::optional<Port>`. Constraints and
+/// validators on that member, as well as class-level `check<&fn>` and
+/// `[[= scrydantic::validator]]` member functions on the wrapper, run on decode
+/// and `validate()` at the wrapper's path. Schema metadata (`description`,
+/// `title`, `format`, `deprecated`, `keyword`) on an outer member overrides the
+/// wrapper's own for the same keyword.
+inline constexpr transparent_t transparent{};
+
 /// Bounds an integer or floating-point data member, as JSON Schema's `minimum`,
 /// `exclusiveMinimum`, `maximum`, and `exclusiveMaximum` do.
 ///
@@ -661,5 +726,36 @@ template <auto Validator> struct check_t {};
 /// leaves a validator leaves the decode too, and fails the call that decoded.
 /// @tparam Validator Pointer to the validator function.
 template <auto Validator> inline constexpr check_t<Validator> check{};
+
+/// Type of the validator annotation.
+struct validator_t {};
+
+/// Marks a public member function of a reflected class as a class validator.
+///
+/// Use it inside a struct to validate invariants across members without forward
+/// declaring the struct and a free function for `scrydantic::check<&fn>`:
+///
+/// ```cpp
+/// struct Interval {
+///   std::int32_t low{};
+///   std::int32_t high{};
+///
+///   [[= scrydantic::validator]] scrydantic::Status ordered() const {
+///     return low <= high ? scrydantic::Status{}
+///                        : scrydantic::fail("must have low at most high");
+///   }
+/// };
+/// ```
+///
+/// The function must be public, non-deleted, and return `scrydantic::Status`,
+/// taking either no parameters on a `const` (non-`&&`) member function, one
+/// `this const Class&` explicit object parameter, or one `const Class&`
+/// parameter on a `static` member function. It must not be a template, which
+/// `this const auto&` makes it: the annotations of a template cannot be read,
+/// so the function is skipped with no diagnostic. Several annotated member
+/// functions run in declaration order after any `scrydantic::check<&fn>` on the
+/// class, stopping at the first rejection, during both `decode()` and
+/// `validate()`.
+inline constexpr validator_t validator{};
 
 } // namespace scrydantic
