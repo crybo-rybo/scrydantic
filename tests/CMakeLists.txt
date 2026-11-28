@@ -148,8 +148,10 @@ add_executable(
   codec/json_schema_tests.cpp
   codec/kind_variant_tests.cpp
   codec/map_tests.cpp
+  codec/member_validator_tests.cpp
   codec/number_spelling_tests.cpp
   codec/rename_all_tests.cpp
+  codec/schema_annotation_tests.cpp
   codec/schema_default_tests.cpp
   codec/schema_keyword_tests.cpp
   codec/tag_key_tests.cpp
@@ -164,6 +166,7 @@ add_executable(
   tools/supplied_parameter_tests.cpp
   tools/throwing_tool_tests.cpp
   tools/tool_binding_tests.cpp
+  tools/tool_invoke_ergonomics_tests.cpp
   tools/tool_set_tests.cpp
   tools/view_call_tests.cpp
 )
@@ -632,6 +635,46 @@ scrydantic_add_compile_fail_test(
   "scrydantic::bind<^^order_tools>(): order_tools::order carries scrydantic::check, which applies to data members and classes"
 )
 scrydantic_add_compile_fail_test(
+  validator-non-const
+  validator_non_const.cpp
+  "Range has validator member function ordered, which must be const-qualified"
+)
+scrydantic_add_compile_fail_test(
+  validator-wrong-return
+  validator_wrong_return.cpp
+  "Range has validator member function ordered, which must return scrydantic::Status"
+)
+scrydantic_add_compile_fail_test(
+  validator-takes-args
+  validator_takes_args.cpp
+  "Range has validator member function ordered, which must take no parameters"
+)
+scrydantic_add_compile_fail_test(
+  validator-rvalue-ref
+  validator_rvalue_ref.cpp
+  "Range has validator member function ordered, which must not be &&-qualified"
+)
+scrydantic_add_compile_fail_test(
+  validator-private
+  validator_private.cpp
+  "Range has validator member function ordered, which is not public"
+)
+scrydantic_add_compile_fail_test(
+  validator-on-member
+  validator_on_member.cpp
+  "Order::quantity: carries scrydantic::validator, which applies to member functions of a class; use scrydantic::check<&fn> on a data member"
+)
+scrydantic_add_compile_fail_test(
+  validator-on-class
+  validator_on_class.cpp
+  "Order carries scrydantic::validator, which applies to member functions of a class; use scrydantic::check<&fn> on the class itself"
+)
+scrydantic_add_compile_fail_test(
+  validator-on-tool
+  validator_on_tool.cpp
+  "scrydantic::bind<^^order_tools>(): order_tools::order carries scrydantic::validator, which applies to validator member functions of a reflected class"
+)
+scrydantic_add_compile_fail_test(
   duplicate-title
   duplicate_title.cpp
   "Profile::name: has more than one scrydantic::title annotation"
@@ -675,6 +718,36 @@ scrydantic_add_compile_fail_test(
   keyword-on-tool
   keyword_on_tool.cpp
   "scrydantic::bind<^^volume_tools>(): volume_tools::set_volume carries scrydantic::keyword, which applies to data members and classes"
+)
+scrydantic_add_compile_fail_test(
+  empty-format
+  empty_format.cpp
+  "scrydantic::format must not be empty"
+)
+scrydantic_add_compile_fail_test(
+  duplicate-format
+  duplicate_format.cpp
+  "Event::when: has more than one keyword annotation with the key \"format\""
+)
+scrydantic_add_compile_fail_test(
+  duplicate-deprecated
+  duplicate_deprecated.cpp
+  "Event::when: has more than one keyword annotation with the key \"deprecated\""
+)
+scrydantic_add_compile_fail_test(
+  duplicate-class-description
+  duplicate_class_description.cpp
+  "Address has more than one scrydantic::description annotation"
+)
+scrydantic_add_compile_fail_test(
+  format-on-tool
+  format_on_tool.cpp
+  "scrydantic::bind<^^volume_tools>(): volume_tools::set_volume carries scrydantic::format, which applies to data members and classes"
+)
+scrydantic_add_compile_fail_test(
+  deprecated-on-tool
+  deprecated_on_tool.cpp
+  "scrydantic::bind<^^volume_tools>(): volume_tools::set_volume carries scrydantic::deprecated, which applies to data members and classes"
 )
 scrydantic_add_compile_fail_test(
   emit-null-parameter

@@ -116,9 +116,11 @@ and its name: `struct [[= scrydantic::skip_null]] Profile { ... };`.
 
 | Annotation | Goes on | What it does |
 |---|---|---|
-| `description{"..."}` | member | Sets the member's `description` in the schema. |
-| `title{"..."}` | member, class | Sets the `title` of the member's or the class's schema. It is written to the schema only. |
-| `keyword{"key", "json"}`, `keyword_string{"key", "text"}` | member, class | Adds a keyword of your choosing, such as `format` or `examples`, to the member's or the class's schema. It is written to the schema only. Decoding does not check it. |
+| `description{"..."}` | member, class, enum | Sets `description` in the schema. A member's own description replaces its type's where the two would share a schema. See [Schemas](#schemas). |
+| `title{"..."}` | member, class, enum | Sets the `title` of the member's, class's, or enum's schema. It is written to the schema only. |
+| `format{"..."}` | member, class, enum | Sets `format` (e.g. `"date-time"`, `"email"`, `"uri"`) in the schema. Written to the schema only. |
+| `deprecated` | member, class, enum | Marks the schema `"deprecated":true`. Written to the schema only. |
+| `keyword{"key", "json"}`, `keyword_string{"key", "text"}` | member, class, enum | Adds a keyword of your choosing, such as `examples`, to the schema. It is written to the schema only. Decoding does not check it. |
 | `name{"..."}` | member, enumerator, tool | Replaces the member's JSON key, the enumerator's JSON string, or the tool's name. |
 | `rename_all{rule}` | class, enum | Derives the JSON key of every member, or the JSON string of every enumerator, from its identifier, by `camel_case`, `pascal_case`, `kebab_case`, or `screaming_snake_case`. A `name` still wins. |
 | `tag{"..."}` | class | The class's tag when it is a variant alternative: the value its object carries under `"type"`. |
@@ -131,6 +133,7 @@ and its name: `struct [[= scrydantic::skip_null]] Profile { ... };`.
 | `tool{"..."}` | function | Makes the function a tool, with this description. |
 | `range`, `multiple_of`, `length`, `items`, `pattern` | member | Constraints. See [Constraints and validators](#constraints-and-validators). |
 | `check<&fn>` | member, class | Runs a validator after decoding, and in `validate`. |
+| `validator` | member function | Marks a public `const` (or `static` / `this const Class&`) member function as a class validator, with no forward declaration needed. |
 
 Where the table says member, a parameter of a tool counts too, when the
 parameter becomes a member of the tool's argument object. See
@@ -461,9 +464,38 @@ member's constraints, as decoding does not check an absent member:
 `"minimum":1`. Give such a member an initializer within its range, or none,
 which makes it required.
 
-**Titles.** `title{"..."}` gives a member's schema, or a class's, a `title`: a
-label that a form or generated documentation shows. Scrydantic never makes one
-up from an identifier.
+**Descriptions.** `description{"..."}` gives a member's schema, a class's, or
+an enum's a `description`: what the value means, for a model or a person to
+read.
+
+```cpp
+enum class [[= scrydantic::description{"Temperature unit"}]] Unit { celsius, fahrenheit };
+
+struct [[= scrydantic::description{"A thermostat setting"}]] Setting {
+  Unit unit;
+  [[= scrydantic::description{"Unit the display shows"}]] Unit shown;
+};
+
+scrydantic::schema_v<Setting>
+// {"additionalProperties":false,"description":"A thermostat setting",
+//  "properties":{"shown":{"description":"Unit the display shows",
+//                         "enum":["celsius","fahrenheit"],"type":"string"},
+//                "unit":{"description":"Temperature unit",
+//                        "enum":["celsius","fahrenheit"],"type":"string"}},
+//  "required":["shown","unit"],"type":"object"}
+```
+
+A class's or an enum's description is on its schema wherever the type appears,
+as on `unit`. A member's own description goes on the member's schema. For a
+member of the type itself, that is the type's schema, so the member's
+description replaces the type's, as on `shown`. A `std::optional` member's
+description sits beside the `anyOf`, and the type's stays on the value's schema
+inside it. A recursive class's description is on its entry under `$defs`, and a
+member's own sits beside the `$ref`.
+
+**Titles.** `title{"..."}` gives a member's schema, a class's, or an enum's a
+`title`: a label that a form or generated documentation shows. Scrydantic never
+makes one up from an identifier.
 
 ```cpp
 struct [[= scrydantic::title{"Postal address"}]] Address {
@@ -482,29 +514,55 @@ member a title goes with the value's schema, inside the `anyOf`, as a
 constraint does. An optional variant has no schema of its own inside the
 `anyOf`, so its title is beside it.
 
+**Formats and deprecation.** `format{"..."}` gives a schema a `format`, such as
+`"date-time"`, `"email"`, or `"uri"`. `deprecated` marks a schema
+`"deprecated":true`. Both go on a member, a class, or an enum, and both go
+where a title goes:
+
+```cpp
+struct Event {
+  [[= scrydantic::format{"date-time"}]] std::string at;
+  [[= scrydantic::deprecated]] std::optional<std::string> room;
+};
+
+scrydantic::schema_v<Event>
+// {"additionalProperties":false,
+//  "properties":{"at":{"format":"date-time","type":"string"},
+//                "room":{"anyOf":[{"deprecated":true,"type":"string"},{"type":"null"}]}},
+//  "required":["at","room"],"type":"object"}
+```
+
+Both are written to the schema only. Decoding does not check a format: an `at`
+that is not a date decodes. A deprecated member decodes and encodes as any
+other does. If you rely on a format, check it in a validator too.
+
+`format{"date-time"}` is `keyword_string{"format", "date-time"}`, and
+`deprecated` is `keyword{"deprecated", "true"}`. Either one beside a keyword of
+the same key, on one member, class, or enum, is a compile error. So is an empty
+`format`.
+
 **Custom keywords.** `keyword{"key", "json"}` adds any other keyword to a
-member's schema, or a class's: `format`, `examples`, `deprecated`, or a vendor
-extension under `x-`. Its value is JSON text. `keyword_string{"key", "text"}`
-is the same for a value that is a string, and takes the text as it is:
+member's schema, a class's, or an enum's: `examples`, a vendor extension under
+`x-`, or any keyword Scrydantic has no annotation for. Its value is JSON text.
+`keyword_string{"key", "text"}` is the same for a value that is a string, and
+takes the text as it is:
 
 ```cpp
 struct Query {
-  [[= scrydantic::keyword_string{"format", "date-time"}]] std::string since;
   [[= scrydantic::keyword{"examples", R"(["us-west1","eu-north1"])"}]] std::string zone;
-  [[= scrydantic::keyword{"x-header", R"("Region")"}]] std::string region;
+  [[= scrydantic::keyword_string{"x-header", "Region"}]] std::string region;
 };
 
 scrydantic::schema_v<Query>
 // {"additionalProperties":false,
 //  "properties":{"region":{"type":"string","x-header":"Region"},
-//                "since":{"format":"date-time","type":"string"},
 //                "zone":{"examples":["us-west1","eu-north1"],"type":"string"}},
-//  "required":["region","since","zone"],"type":"object"}
+//  "required":["region","zone"],"type":"object"}
 ```
 
 Like `pattern`, a custom keyword is written to the schema only. Decoding does
-not check it: a `since` that is not a date decodes. If you rely on a keyword,
-check it in a validator too.
+not check it: a `zone` that is not one of its examples decodes. If you rely on
+a keyword, check it in a validator too.
 
 The value must be exactly one JSON value, or the type does not compile. It is
 written as you wrote it, without the whitespace between its tokens. The keys of
@@ -512,8 +570,8 @@ an object in it are not sorted, and its numbers are not respelled, so write the
 value in canonical form if the whole schema must be canonical. The keyword
 itself is sorted among the schema's other keywords.
 
-A member or a class can carry several keywords, each with a key of its own. A
-key that Scrydantic writes itself is a compile error on any member or class:
+A member, a class, or an enum can carry several keywords, each with a key of
+its own. A key that Scrydantic writes itself is a compile error on any of them:
 `type`, `enum`, `anyOf`, `items`, `properties`, `required`,
 `additionalProperties`, `$ref`, `$defs`, `description`, `title`, `default`, and
 the constraint keywords. A custom keyword goes where a title goes. A class's
@@ -713,23 +771,37 @@ unsigned member, `range{.max = 0.1}` on a `float` (write `0.1f`), or
 A validator is a function that takes `const T&` and returns a `Status`.
 `check<&fn>` runs it on a member after the member decodes and meets its
 constraints. On a class, it runs on the whole object after every member has
-decoded. Return `rejection(model_text, host_text)` to reject a value. It is the
-same function as `tool_error()`, the name a tool uses to refuse a call. The model
-sees only `model_text`, and your logs get `host_text`:
+decoded. Inside a class, annotate a public `const` member function (or a
+`static` / `this const Class&` member function) with `validator` to avoid
+forward-declaring the class and a free function. The function cannot be a
+template, and `this const auto&` makes it one: a template's annotations cannot
+be read, so its `validator` is ignored and the function never runs. Return
+`fail(model_text, host_text)` to reject a value; `fail` converts implicitly to
+`Status` and any `Result<T>`. The model sees only `model_text`, and your logs
+get `host_text`:
 
 ```cpp
 inline scrydantic::Status known_city(const std::string& city) {
   if (city == "Oslo" || city == "Lima") {
     return {};
   }
-  return std::unexpected(
-      scrydantic::rejection("must be a known city", "has no row in cities"));
+  return scrydantic::fail("must be a known city", "has no row in cities");
 }
 
 struct Booking {
   [[= scrydantic::check<&known_city>]] std::string city;
   [[= scrydantic::range{.min = 1, .max = 8}]] std::int32_t guests;
   [[= scrydantic::length{.max = 200}]] std::string note{};
+};
+
+struct Interval {
+  std::int32_t low{};
+  std::int32_t high{};
+
+  [[= scrydantic::validator]] scrydantic::Status ordered() const {
+    return low <= high ? scrydantic::Status{}
+                       : scrydantic::fail("must have low at most high");
+  }
 };
 ```
 
@@ -787,8 +859,9 @@ std::vector<scrydantic::BoundTool<>> tools = scrydantic::bind<^^weather>();
 
 Each `BoundTool` has a `name`, a `description`, an `input_schema`, an
 `output_schema`, and an `invoke` handler. The handler takes the arguments as
-`Json` text, or as a `JsonView` that is already parsed (see **Parsed
-arguments**), and returns a `Result<Json>`:
+JSON text (a `std::string_view`, string literal, `std::string`, or `Json`), or
+as a `JsonView` that is already parsed (see **Parsed arguments**), and returns
+a `Result<Json>`:
 
 ```cpp
 tools[0].input_schema.text;
@@ -798,8 +871,18 @@ tools[0].input_schema.text;
 //  "required":["city","days"],"type":"object"}
 tools[0].output_schema->text; // the same text as scrydantic::schema_v<Reading>
 
-auto result = tools[0].invoke(scrydantic::Json{.text = R"({"city":"Oslo"})"});
+auto result = tools[0].invoke(R"({"city":"Oslo"})");
 result.error().model_message; // $.days is a required member
+```
+
+`bind`, `bind(toolbox)`, and `bind_handler` accept an optional `DecodeOptions`
+when a caller sends stringified scalars or nested JSON strings (see **Decoding
+text-only sources**); the published schemas stay unchanged:
+
+```cpp
+auto lenient = scrydantic::bind<^^weather>(
+    scrydantic::DecodeOptions{.coerce_scalars = true});
+lenient[0].invoke(R"({"city":"Oslo","days":"2"})"); // decodes days as 2
 ```
 
 **Parameters.** A tool can take no parameters, any list of named parameters,
@@ -807,10 +890,10 @@ which become the members of the argument object, or one aggregate, which is the
 argument object.
 
 A parameter in a list takes the annotations that a member takes, and they mean
-the same there: `description`, `name`, `title`, `keyword`, `keyword_string`, the
-constraints, `check`, and `skip_null` on a `std::optional` parameter. A
-parameter with a default argument is optional. The input may leave it out, and
-the call then uses the function's own default:
+the same there: `description`, `name`, `title`, `format`, `deprecated`,
+`keyword`, `keyword_string`, the constraints, `check`, and `skip_null` on a
+`std::optional` parameter. A parameter with a default argument is optional. The
+input may leave it out, and the call then uses the function's own default:
 
 ```cpp
 namespace catalog {
@@ -827,9 +910,9 @@ found[0].input_schema.text;
 //                "query":{"description":"Title or author","type":"string"}},
 //  "required":["query"],"type":"object"}
 
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune"})"});
+found[0].invoke(R"({"query":"dune"})");
 // calls search("dune"), so limit is 10
-found[0].invoke(scrydantic::Json{.text = R"({"query":"dune","limit":99})"})
+found[0].invoke(R"({"query":"dune","limit":99})")
     .error().model_message;
 // $.limit must be at most 50
 ```
@@ -884,7 +967,7 @@ auto stored = scrydantic::bind<^^documents>();
 stored[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"document":{}},
 //  "required":["document"],"type":"object"}
-stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null}})"})->text;
+stored[0].invoke(R"({"document":{"b":[1, 2.50],"a":null}})")->text;
 // "{\"a\":null,\"b\":[1,2.5]}"
 ```
 
@@ -892,7 +975,8 @@ stored[0].invoke(scrydantic::Json{.text = R"({"document":{"b":[1, 2.50],"a":null
 `void`, or `Status`. `void` and a successful `Status` return `{}`. A returned
 `Json`, alone or as a member, is checked and then sent as the tool wrote it. To
 refuse a call with a message for the model, return
-`std::unexpected(tool_error("..."))`.
+`fail("...")`, as a validator does. For code that needs the `Error` itself,
+`tool_error()` builds it: it is `rejection()` under the name a tool uses.
 
 A tool that returns `T` or `Result<T>` publishes `schema_v<T>` as its
 `output_schema`, for a host that lists what its tools return beside what they
@@ -913,7 +997,7 @@ failure. A host tells them apart by `issues` and `model_message`:
 | Failure | `issues` | `model_message` |
 |---|---|---|
 | The arguments did not decode, or a validator rejected them. | not empty | describes the issues |
-| The tool refused the call with `tool_error()`. | empty | the tool's text for the model |
+| The tool refused the call with `fail()`. | empty | the tool's text for the model |
 | The result broke a constraint or failed a validator of its own type, or could not be encoded. This is a host-side bug. | empty | empty |
 
 `message` has the host's text. For example:
@@ -923,8 +1007,7 @@ namespace notes {
 [[= scrydantic::tool{"Read a note"}]]
 scrydantic::Result<std::string> read(std::int32_t id) {
   if (id == 0) {
-    return std::unexpected(
-        scrydantic::tool_error("no note has id 0", "notes table has no row 0"));
+    return scrydantic::fail("no note has id 0", "notes table has no row 0");
   }
   return std::string{"\xC3"}; // a stored note cut off inside a character
 }
@@ -993,10 +1076,10 @@ A tool may throw a type that does not derive from `std::exception`. A host that
 runs tools it did not write adds `catch (...)`.
 
 `invoke` returns a tool's own `Error` unchanged, so the table holds only when a
-tool refuses with `tool_error()` and gives the model some text. If a tool returns
+tool refuses with `fail()` and gives the model some text. If a tool returns
 the error from its own `decode` call, it looks like bad arguments. If it calls
-`tool_error("")`, it looks like a host-side bug. To avoid this, wrap the
-error in `tool_error()` with text of your own.
+`fail("")`, it looks like a host-side bug. To avoid this, return `fail()` with
+text of your own.
 
 **Toolboxes.** `bind(std::shared_ptr<T>)` binds the tool member functions of
 an object. Each handler keeps the object alive:
@@ -1027,7 +1110,7 @@ std::string whoami(const Session& session) { return session.user; }
 }
 
 auto tools = scrydantic::bind<^^session_tools, Session>();
-tools[0].invoke(Session{"ada"}, scrydantic::Json{.text = "{}"}); // "ada"
+tools[0].invoke(Session{"ada"}, "{}"); // "ada"
 ```
 
 A tool that needs one thing from the host does not have to take the whole
@@ -1056,11 +1139,11 @@ namespace desk_tools {
 Report export_report(std::string name, const Database& db, std::stop_token stop);
 }
 
-auto desk_tools = scrydantic::bind<^^desk_tools, Desk>();
-desk_tools[0].input_schema.text;
+auto bound = scrydantic::bind<^^desk_tools, Desk>();
+bound[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"name":{"type":"string"}},
 //  "required":["name"],"type":"object"}
-desk_tools[0].invoke(desk, scrydantic::Json{.text = R"({"name":"q3"})"});
+bound[0].invoke(desk, R"({"name":"q3"})");
 // export_report("q3", *desk.database, desk.stop)
 ```
 
@@ -1080,8 +1163,7 @@ struct Admin { std::string name; };
 template <> struct scrydantic::supplier<Admin, Desk> {
   static scrydantic::Result<Admin> supply(const Desk& desk) {
     if (desk.user != "ada") {
-      return std::unexpected(
-          scrydantic::tool_error("only an administrator may do this"));
+      return scrydantic::fail("only an administrator may do this");
     }
     return Admin{desk.user};
   }
@@ -1092,7 +1174,8 @@ namespace desk_tools {
 void delete_report(std::string name, Admin admin);
 }
 
-desk_tools[1].invoke(Desk{.user = "bob"}, scrydantic::Json{.text = R"({"name":"q3"})"})
+auto rebound = scrydantic::bind<^^desk_tools, Desk>(); // delete_report too
+rebound[1].invoke(Desk{.user = "bob"}, R"({"name":"q3"})")
     .error().model_message; // only an administrator may do this
 ```
 
@@ -1124,8 +1207,8 @@ A name the set does not hold gets a refusal that lists the names it does, which
 
 ```cpp
 auto set = scrydantic::ToolSet<>::make(scrydantic::bind<^^weather>());
-set->invoke("forecast", scrydantic::Json{.text = R"({"city":"Oslo","days":2})"});
-set->invoke("fly", scrydantic::Json{.text = "{}"}).error().model_message;
+set->invoke("forecast", R"({"city":"Oslo","days":2})");
+set->invoke("fly", "{}").error().model_message;
 // unknown tool "fly"; known tools: forecast
 
 set->find("forecast")->description; // Get the forecast for a city
@@ -1179,8 +1262,8 @@ struct Ticket { std::string title; };
 auto next_id = std::make_shared<std::atomic<std::int64_t>>(1);
 const auto open_ticket = scrydantic::bind_handler<Ticket>(
     [next_id](Ticket) { return next_id->fetch_add(1); });
-open_ticket(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
-open_ticket(scrydantic::Json{.text = R"({"title":"Oil the door"})"})->text; // 2
+open_ticket(R"({"title":"Fix the lamp"})")->text; // 1
+open_ticket(R"({"title":"Oil the door"})")->text; // 2
 ```
 
 `bind_handler` returns the handler alone, so it carries no schema. To list such
@@ -1212,7 +1295,7 @@ tool.invoke = [](const scrydantic::JsonView& arguments)
     -> scrydantic::Result<scrydantic::Json> {
   return scrydantic::Json{.text = std::to_string(arguments.size())};
 };
-tool.invoke(scrydantic::Json{.text = R"({"title":"Fix the lamp"})"})->text; // 1
+tool.invoke(R"({"title":"Fix the lamp"})")->text; // 1
 ```
 
 **Without handlers.** `describe<^^ns>()`, or `describe<Toolbox>()` for a
