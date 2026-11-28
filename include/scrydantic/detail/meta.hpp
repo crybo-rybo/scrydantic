@@ -443,12 +443,13 @@ private:
   // std::monostate is null too: the schema would allow null twice, and decoding
   // could only ever read it as the empty optional.
   static consteval std::string_view null_problem(const std::meta::info element) {
-    const auto unwrapped = unwrap_transparent(element);
-    if (kind_of(unwrapped) == value_kind::optional) {
+    if (kind_of(element) == value_kind::optional) {
       return "nests std::optional directly; one optional layer is the only "
              "nullable form";
     }
-    const auto owned = owned_type(unwrapped);
+    // A transparent wrapper is the value it holds, a variant included. It never
+    // holds an optional, which the checks of the wrapper refuse.
+    const auto owned = owned_type(unwrap_transparent(element));
     if (kind_of(owned) == value_kind::variant &&
         alternative_of_kind(owned, alternative_kind::null) != std::meta::info{}) {
       return "holds a variant with a std::monostate alternative, so null would be "
@@ -487,6 +488,32 @@ private:
     return reason.empty() ? reason : problem(path, type, reason);
   }
 
+  // Why `member` cannot be the sole member of the transparent wrapper `type`;
+  // empty when it can. The member has no key, so an annotation that names or
+  // omits one has nothing to apply to. A std::optional member would make the
+  // wrapper nullable without making it an optional: skip_null would not skip it,
+  // and a class would require it. The optional goes around the wrapper instead.
+  static consteval std::string check_transparent_member(const std::meta::info type,
+                                                        const std::meta::info member,
+                                                        const std::string& path) {
+    const auto here =
+        std::meta::has_identifier(member) ? member_path(path, type, member) : path;
+    if (has_annotation(member, ^^name) || has_annotation(member, ^^flatten_t) ||
+        has_annotation(member, ^^skip_null_t) ||
+        has_annotation(member, ^^emit_null_t)) {
+      return at_path(here,
+                     "is the sole member of a scrydantic::transparent wrapper and "
+                     "cannot carry scrydantic::name, flatten, skip_null, or emit_null");
+    }
+    if (kind_of(std::meta::type_of(member)) == value_kind::optional) {
+      return at_path(here, "is a std::optional, which the sole member of a "
+                           "scrydantic::transparent wrapper cannot be; hold the value "
+                           "itself, and write std::optional<" +
+                               display(type) + "> where it may be null");
+    }
+    return {};
+  }
+
   consteval std::string check_transparent(const std::meta::info type,
                                           const std::string& path) {
     if (std::ranges::contains(active_transparent_, type)) {
@@ -510,14 +537,8 @@ private:
                      "data member");
     }
     const auto member = members.front();
-    if (has_annotation(member, ^^name) || has_annotation(member, ^^flatten_t) ||
-        has_annotation(member, ^^skip_null_t) ||
-        has_annotation(member, ^^emit_null_t)) {
-      const auto here =
-          std::meta::has_identifier(member) ? member_path(path, type, member) : path;
-      return at_path(here,
-                     "is the sole member of a scrydantic::transparent wrapper and "
-                     "cannot carry scrydantic::name, flatten, skip_null, or emit_null");
+    if (auto text = check_transparent_member(type, member, path); !text.empty()) {
+      return text;
     }
     active_transparent_.push_back(type);
     reached_.push_back({.type = type, .path = path});

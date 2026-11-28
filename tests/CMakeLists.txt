@@ -771,6 +771,11 @@ scrydantic_add_compile_fail_test(
   "Port::value: is the sole member of a scrydantic::transparent wrapper and cannot carry scrydantic::name, flatten, skip_null, or emit_null"
 )
 scrydantic_add_compile_fail_test(
+  transparent-optional-member
+  transparent_optional_member.cpp
+  "Nickname::value: is a std::optional, which the sole member of a scrydantic::transparent wrapper cannot be"
+)
+scrydantic_add_compile_fail_test(
   transparent-on-member
   transparent_on_member.cpp
   "Server::port: carries scrydantic::transparent, which applies to class types"

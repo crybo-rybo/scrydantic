@@ -431,6 +431,10 @@ members, container elements, variant alternatives, and tool parameters or
 results. Outer member schema metadata (`description`, `title`, `format`,
 `deprecated`, `keyword`) overrides the wrapper's own for the same keyword.
 
+The sole member cannot be a `std::optional`. A wrapper is not an optional, so
+`skip_null` would not skip it and its class would require it. Where the value
+may be null, hold the wrapper in the optional: `std::optional<Port>`.
+
 ## Schemas
 
 `schema_v<T>` is the JSON Schema of `T`, as a `constexpr std::string_view`:
