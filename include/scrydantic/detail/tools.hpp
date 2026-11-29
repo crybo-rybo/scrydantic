@@ -1224,7 +1224,7 @@ public:
     if (view_) {
       return view_(leading..., arguments);
     }
-    return text_(leading..., arguments.to_json());
+    return text_(leading..., Json{.text = std::string{arguments.source()}});
   }
 
   // Text that is not JSON is read once more to describe it, which only a

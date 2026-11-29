@@ -156,11 +156,11 @@ TEST_CASE("a schema's Json positions are the empty schema, which is valid JSON")
   }
 }
 
-TEST_CASE("a Json with a schema still decodes to the canonical text of its value") {
+TEST_CASE("a Json with a schema still decodes to the source text of its value") {
   const auto payload =
       scrydantic::decode<any_json::Payload>(R"({"data":{"b":[1, 2.50],"a":null}})");
   REQUIRE(payload);
-  CHECK(payload->data.text == R"({"a":null,"b":[1,2.5]})");
+  CHECK(payload->data.text == R"({"b":[1, 2.50],"a":null})");
 
   // Every kind of value is accepted, as the empty schema says, null included.
   for (const std::string_view value : {"null", "true", "-3", R"("text")", "[]", "{}"}) {

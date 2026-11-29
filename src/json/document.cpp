@@ -61,6 +61,10 @@ public:
   [[nodiscard]] static Value make(const Object data) noexcept {
     return {JsonKind::object, data.size(), {.members = data.data()}};
   }
+
+  static void set_source(Value& value, const std::string_view source) noexcept {
+    value.source_ = source;
+  }
 };
 
 void* Arena::take(const std::size_t bytes, const std::align_val_t alignment) {
@@ -157,12 +161,18 @@ constexpr std::uint64_t byte_highs = 0x8080808080808080U;
 }
 
 // The first chunk of the arena of a document parsed from `size` bytes of text.
-// A document's values and text take from about once to three times the size of
-// its text, so most documents fit in the first chunk and the one after it.
+// The arena holds the input copy itself alongside the document's values and any
+// unescaped strings it needs to materialize, so sizing the first chunk around
+// three times the input lets small and medium documents fit in one chunk and
+// larger ones in a couple.
 [[nodiscard]] std::size_t first_chunk_for(const std::size_t size) noexcept {
   constexpr std::size_t smallest = 256;
   constexpr std::size_t largest = std::size_t{1} << 16U;
-  return std::clamp(size, smallest, largest);
+  constexpr std::size_t scale = 3U;
+  if (size >= largest / scale) {
+    return largest;
+  }
+  return std::max(size * scale, smallest);
 }
 
 // A copy of [first, last) in `arena`.
@@ -404,6 +414,17 @@ private:
     if (at_end()) {
       return fail(Fault::end_of_input, cursor_);
     }
+    [[maybe_unused]] const char* const start = cursor_;
+    if (!parse_value(out)) {
+      return false;
+    }
+    if constexpr (Build) {
+      Builder::set_source(out, std::string_view{start, cursor_});
+    }
+    return true;
+  }
+
+  [[nodiscard]] bool parse_value(Out& out) {
     switch (*cursor_) {
     case '{':
       return object(out);
@@ -557,9 +578,9 @@ private:
   }
 
   // Reads a string token, the cursor on its opening quote. A string with no
-  // escape, as most are, is copied from the input to the arena in one piece.
-  // One with an escape is first put together in the workspace, the runs of
-  // bytes between its escapes copied whole.
+  // escape, as most are, slices straight into the parser's arena copy of the
+  // input. One with an escape is put together in the workspace, the runs of
+  // bytes between its escapes copied whole, and then stored in the arena.
   [[nodiscard]] bool read_string(Text& text) {
     const char* const quote = cursor_++;
     // The bytes since the opening quote or the last escape.
@@ -611,13 +632,13 @@ private:
     }
   }
 
-  // At a string's closing quote: stores its text in the arena. That is its
-  // last run alone when it had no escape, and otherwise what the workspace
-  // holds of it and then that run.
+  // At a string's closing quote: produces its text in the arena. When it had no
+  // escape, the bytes already live in the arena's input copy; otherwise what
+  // the workspace holds of it and then the final run are copied there.
   void finish_text(Text& text, const char* const run, const bool escaped) {
     if constexpr (Build) {
       if (!escaped) {
-        text = stored_text(*work_.arena, run, cursor_);
+        text = std::string_view{run, cursor_};
         return;
       }
       work_.text.append(run, cursor_);
@@ -1067,10 +1088,21 @@ const Value* Value::find(const std::string_view key) const noexcept {
   return &found->value;
 }
 
+std::string_view Value::source() const noexcept {
+  return source_.empty() ? std::string_view{"null"} : source_;
+}
+
 std::expected<Document, Rejection> parse(const std::string_view text) {
+  if (text.empty()) {
+    return std::unexpected(Rejection{.fault = Fault::empty_input, .offset = 0});
+  }
   Arena arena{first_chunk_for(text.size())};
+  // Copy the input into the arena once so every value's source span and every
+  // unescaped string or key borrows from it with no second copy.
+  const std::string_view owned =
+      stored_text(arena, text.data(), text.data() + text.size());
   Value root{};
-  Reader<true> reader{text, arena};
+  Reader<true> reader{owned, arena};
   if (!reader.document(root)) {
     return std::unexpected(reader.rejection());
   }

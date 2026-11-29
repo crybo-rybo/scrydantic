@@ -35,28 +35,28 @@ constructors of its own. Its members can be any of these types:
 | another aggregate | an object |
 | `std::variant<A, B, ...>` | the alternative that the value's JSON kind selects; aggregates with a `tag` are objects that also carry the tag, under `"type"` or the key a `tag_key` names |
 | `std::monostate`, as a variant alternative | `null` |
-| `scrydantic::Json` | any JSON value, held as its canonical text |
+| `scrydantic::Json` | any JSON value, held as its source text |
 
 `std::int8_t` and `std::uint8_t` are character types in C++, so they are
 rejected. Use `std::int16_t`. `char` and the other character types are rejected
 too. Encoding also accepts `std::string_view` and reference members, which
 decoding cannot fill and which have no schema.
 
-A decoded `Json` member holds the canonical text of its value, not the input's
-own bytes. Keys are sorted, whitespace is dropped, and each number is read as a
-64-bit integer or a `double`, so a number that neither holds exactly loses
-digits:
+A decoded `Json` member holds the value's source text as written in the input,
+without surrounding whitespace. Key order, internal whitespace, duplicate keys,
+string escapes, and full number spellings all survive decoding:
 
 ```cpp
 struct Message { scrydantic::Json payload; };
 
 auto message = scrydantic::decode<Message>(
-    R"({"payload":{"id":123456789012345678901234,"b":1,"a":2.50}})");
-message->payload.text; // {"a":2.5,"b":1,"id":1.2345678901234569E23}
+    R"({"payload": {"id":123456789012345678901234,"b":1,"a":2.50} })");
+message->payload.text; // {"id":123456789012345678901234,"b":1,"a":2.50}
 ```
 
-Keeping the input's own text instead is tracked in
-[issue #28](https://github.com/crybo-rybo/scrydantic/issues/28).
+Pass the decoded value to `encode_verbatim` to keep that payload byte for byte,
+or to `encode` (or `JsonView::to_json`) when you want Scrydantic's canonical
+form instead.
 
 **Which members are required.** A member without a default member initializer
 must be present in the input. A member with one, even `{}`, is optional, and
@@ -681,11 +681,11 @@ invalid `Json` payload, or nesting deeper than 256 levels. It does not check
 constraints or validators, because the value is the program's own. To check
 them, call [`validate`](#constraints-and-validators).
 
-`encode` re-spells a `Json` member canonically, as decoding does, so a number
-in it that a `double` cannot hold exactly loses digits. `encode_verbatim(value)`
-is the same, except that a `Json` member is copied byte for byte. Use it when
-your program builds a payload with such numbers. It cannot bring back digits
-that decoding already lost. Tool results are encoded this way.
+`encode` re-spells a `Json` member canonically, so keys are sorted, whitespace
+is dropped, and a number in it that a 64-bit integer or `double` cannot hold
+exactly loses digits. `encode_verbatim(value)` is the same, except that a
+`Json` member is copied byte for byte, preserving payloads built by your
+program or decoded from input. Tool results are encoded this way.
 
 ## Decoding and errors
 
@@ -988,7 +988,7 @@ compile-time error, and so are `flatten` and `emit_null` on any parameter.
 
 A `Json` parameter takes any JSON value, for a tool that stores or forwards a
 document without reading it. Its schema is `{}`, and the tool receives the
-value's canonical text:
+value's source text as written:
 
 ```cpp
 namespace documents {
@@ -1001,7 +1001,7 @@ stored[0].input_schema.text;
 // {"additionalProperties":false,"properties":{"document":{}},
 //  "required":["document"],"type":"object"}
 stored[0].invoke(R"({"document":{"b":[1, 2.50],"a":null}})")->text;
-// "{\"a\":null,\"b\":[1,2.5]}"
+// "{\"b\":[1, 2.50],\"a\":null}"
 ```
 
 **Return values.** A tool can return any supported type, a `Result` of one,
@@ -1320,8 +1320,8 @@ scrydantic::BoundTool<> tool{
 returns a `Result<Json>`. Write it to take a `const JsonView&`, and it is given
 the view of a view call and the parsed text of a text call. A callable that
 takes `Json` still works. It is given a text call's text as it was passed, not
-parsed and not checked, and for a view call the view's canonical text, which
-`to_json()` writes once per call:
+parsed and not checked, and for a view call the text the view was parsed
+from, which `source()` gives, copied once per call:
 
 ```cpp
 tool.invoke = [](const scrydantic::JsonView& arguments)
@@ -1351,12 +1351,14 @@ result, see [For library authors](#for-library-authors).
 - `JsonView::parse(text)` parses text into a read-only view, with `kind()`,
   `find(key)`, `at(index)`, `key_at(index)`, `value_at(index)`, `string()`,
   `integer()`, `signed_integer()`, `unsigned_integer()`, `number()`,
-  `boolean()`, and `to_json()`. `integer()` reads any whole number that fits a
-  `std::int64_t`, negative or non-negative (`signed_integer()` reads only
-  negative whole numbers and `unsigned_integer()` reads non-negative ones).
+  `boolean()`, `source()`, and `to_json()`. `integer()` reads any whole number
+  that fits a `std::int64_t`, negative or non-negative (`signed_integer()` reads
+  only negative whole numbers and `unsigned_integer()` reads non-negative ones).
   Object keys and values are visited in sorted key order by `key_at(index)` and
-  `value_at(index)`. The view holds its own copy of every key and string, so
-  the text need not outlive it. `depth()` is how deep the value nests; the
+  `value_at(index)`. `source()` returns the value's original slice of the
+  parsed input (without surrounding whitespace), while `to_json()` writes its
+  canonical form. The document holds its own copy of the parsed text, so the
+  input need not outlive the view. `depth()` is how deep the value nests; the
   parser and the encoder accept at most `max_json_depth`:
 
   ```cpp

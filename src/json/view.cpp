@@ -133,6 +133,11 @@ std::size_t JsonView::depth() const noexcept {
   return value == nullptr ? 0 : detail::json::nesting(*value);
 }
 
+std::string_view JsonView::source() const noexcept {
+  const auto* value = node(value_.get());
+  return value == nullptr ? std::string_view{"null"} : value->source();
+}
+
 Json JsonView::to_json() const {
   const auto* value = node(value_.get());
   if (value == nullptr) {
@@ -183,6 +188,8 @@ std::size_t json_node::size() const noexcept { return node(value_)->size(); }
 json_node json_node::find(const std::string_view name) const noexcept {
   return json_node{node(value_)->find(name)};
 }
+
+std::string_view json_node::source() const noexcept { return node(value_)->source(); }
 
 Json json_node::to_json() const { return Json{.text = json::write(*node(value_))}; }
 

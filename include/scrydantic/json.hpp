@@ -18,9 +18,10 @@ class json_node;
 ///
 /// Constructing this value does not parse or validate its text. Each consuming
 /// operation validates the JSON and reports its own documented error. Use
-/// JsonView to read one, JsonView::to_json() for its canonical form,
-/// is_valid_json() to check one without parsing it into a document, and
-/// escape_json_string() and format_json_number() for hand-built JSON.
+/// JsonView to read one, JsonView::source() for its original slice,
+/// JsonView::to_json() for its canonical form, is_valid_json() to check one
+/// without parsing it into a document, and escape_json_string() and
+/// format_json_number() for hand-built JSON.
 struct Json {
   /// UTF-8 JSON text.
   std::string text{};
@@ -63,8 +64,8 @@ public:
 
   /// Parses JSON text.
   ///
-  /// The document holds its own copy of every key and string, so the text need
-  /// not outlive the view.
+  /// The document holds its own copy of the parsed text, so the input need not
+  /// outlive the view.
   ///
   /// Text that is not valid JSON fails with an Error whose message and
   /// model_message are the same sentence, saying why and where reading stopped,
@@ -167,6 +168,16 @@ public:
   /// @return The depth, counting an empty array or object as one, and zero for a
   /// scalar or a default-constructed view.
   [[nodiscard]] std::size_t depth() const noexcept;
+
+  /// Returns the viewed value's source text as it was written in the parsed input.
+  ///
+  /// The slice holds the value alone, with no surrounding whitespace, and keeps
+  /// the input's key order, duplicate keys, whitespace, string escapes, and
+  /// number spelling. It is borrowed from the shared document, so it stays valid
+  /// for as long as any JsonView into the document does. A default-constructed
+  /// view returns `null`.
+  /// @return The value's original JSON text.
+  [[nodiscard]] std::string_view source() const noexcept;
 
   /// Serializes the viewed value as canonical JSON text.
   ///

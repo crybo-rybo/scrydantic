@@ -1084,7 +1084,7 @@ template <typename Type>
     }
     return std::string{*view.string()};
   } else {
-    return view.to_json();
+    return Json{.text = std::string{view.source()}};
   }
 }
 

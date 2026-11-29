@@ -1,5 +1,5 @@
 // Tools that take and return a Json: the parameter lists the empty schema and
-// receives the canonical text of the argument, and a returned Json reaches the
+// receives the source text of the argument, and a returned Json reaches the
 // caller as the tool wrote it.
 
 #include <catch2/catch_test_macros.hpp>
@@ -87,13 +87,13 @@ TEST_CASE("a tool with a Json parameter lists the empty schema for it") {
         R"("required":["label","parts"],"type":"object"})");
 }
 
-TEST_CASE("a Json parameter receives the canonical text of its argument") {
+TEST_CASE("a Json parameter receives the source text of its argument") {
   const auto tools = scrydantic::bind<^^document_tools>();
 
   const auto stored =
       tools[0].invoke(document_json(R"({"document":{"b":[1, 2.50],"a":null}})"));
   REQUIRE(stored);
-  CHECK(stored->text == R"("{\"a\":null,\"b\":[1,2.5]}")");
+  CHECK(stored->text == R"("{\"b\":[1, 2.50],\"a\":null}")");
 
   // Any JSON value is a document, as the empty schema says.
   const auto scalar = tools[0].invoke(document_json(R"({"document":"plain"})"));
@@ -110,16 +110,16 @@ TEST_CASE("a Json parameter receives the canonical text of its argument") {
   CHECK(tagged->text == R"("none/3")");
   const auto labelled = tools[5].invoke(document_json(R"({"label":[ 1 ],"parts":[]})"));
   REQUIRE(labelled);
-  CHECK(labelled->text == R"("[1]/0")");
+  CHECK(labelled->text == R"("[ 1 ]/0")");
 }
 
 TEST_CASE("a tool returns a Json, or an aggregate holding one, as it wrote it") {
   const auto tools = scrydantic::bind<^^document_tools>();
 
-  const auto forwarded =
-      tools[1].invoke(document_json(R"({"document":{"z":1,"a":2}})"));
+  const auto forwarded = tools[1].invoke(
+      document_json(R"({"document":{"z":123456789012345678901234567890,"a":2.50}})"));
   REQUIRE(forwarded);
-  CHECK(forwarded->text == R"({"a":2,"z":1})");
+  CHECK(forwarded->text == R"({"z":123456789012345678901234567890,"a":2.50})");
 
   // The tool's own text, whitespace and key order included.
   const auto loaded = tools[2].invoke(document_json("{}"));
@@ -156,5 +156,5 @@ TEST_CASE("a typed handler takes and returns a Json") {
   const auto document =
       handler(document_json(R"({"document":{"k": "v"},"revision":1})"));
   REQUIRE(document);
-  CHECK(document->text == R"({"k":"v"})");
+  CHECK(document->text == R"({"k": "v"})");
 }

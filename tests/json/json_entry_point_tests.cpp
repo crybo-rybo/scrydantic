@@ -379,6 +379,7 @@ void check_same_value(const JsonView& view, const core::json_node node) {
   CHECK(node.unsigned_integer() == view.unsigned_integer());
   CHECK(node.number() == view.number());
   CHECK(node.string() == view.string());
+  CHECK(node.source() == view.source());
   CHECK(node.to_json().text == view.to_json().text);
   REQUIRE(node.size() == view.size());
   for (std::size_t index = 0; index < view.size(); ++index) {
@@ -407,6 +408,7 @@ TEST_CASE("a borrowed node reads what its view reads") {
            "{}",
            R"([1,[2,[3,{"deep":[null,false]}]],"x"])",
            R"({"b":{"z":1,"a":[true,{"k":"v"}]},"a":-2.5,"dup":1,"dup":{"kept":[]}})",
+           R"( { "b" : 1.50 , "a" : "\u0041" , "dup" : 1 , "dup" : 2.00 } )",
        }) {
     CAPTURE(text);
     const auto view = JsonView::parse(text);
@@ -438,6 +440,7 @@ TEST_CASE("a borrowed node of an empty view is a null") {
   CHECK_FALSE(node.string());
   CHECK(node.size() == 0);
   CHECK_FALSE(node.find("key"));
+  CHECK(node.source() == "null");
   CHECK(node.to_json().text == "null");
 }
 

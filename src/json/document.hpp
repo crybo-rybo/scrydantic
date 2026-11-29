@@ -62,13 +62,13 @@ using Array = std::span<const Value>;
 // keys unique.
 using Object = std::span<const Member>;
 
-// One immutable JSON value, sixteen bytes: a scalar, or the place and size of a
-// string's text or a container's contents in the arena of the Document it was
-// parsed into. Copying a value copies those sixteen bytes and nothing they
-// point at, so a value and its copies are valid for as long as that Document.
-// Only the parser builds one with content; a default-constructed value is null.
-// An object's members are sorted, so lookup is a binary search and ordered
-// iteration is the canonical order.
+// One immutable JSON value, thirty-two bytes: a scalar, or the place and size
+// of a string's text or a container's contents, together with its source slice
+// in the arena of the Document it was parsed into. Copying a value copies those
+// thirty-two bytes and nothing they point at, so a value and its copies are
+// valid for as long as that Document. Only the parser builds one with content;
+// a default-constructed value is null. An object's members are sorted, so
+// lookup is a binary search and ordered iteration is the canonical order.
 class Value {
 public:
   constexpr Value() noexcept = default;
@@ -108,6 +108,10 @@ public:
   // object or has no such key.
   [[nodiscard]] const Value* find(std::string_view key) const noexcept;
 
+  // The value's own text in the parsed input, borrowed from the document;
+  // `"null"` for a default-constructed value.
+  [[nodiscard]] std::string_view source() const noexcept;
+
 private:
   friend class Builder;
 
@@ -140,9 +144,11 @@ private:
   Payload payload_{};
   // Zero is a null: JsonKind::null is the enumeration's zero.
   std::uint64_t meta_{};
+  // The slice of the document's input copy that spelled this value.
+  std::string_view source_{};
 };
 
-static_assert(sizeof(Value) == 16);
+static_assert(sizeof(Value) == 32);
 static_assert(std::is_trivially_copyable_v<Value>);
 
 struct Member {
