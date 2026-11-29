@@ -384,16 +384,6 @@ static_assert(mentions(scrydantic::supported_value_diagnostic<std::variant<Typed
 
 // ---- Helpers -----------------------------------------------------------------
 
-template <typename Enum> [[nodiscard]] std::string enumerator_name(const Enum value) {
-  template for (constexpr std::meta::info enumerator :
-                std::define_static_array(std::meta::enumerators_of(^^Enum))) {
-    if (value == [:enumerator:]) {
-      return std::string{std::meta::identifier_of(enumerator)};
-    }
-  }
-  return "an undeclared enumerator";
-}
-
 using Lines = std::vector<std::string>;
 
 // The issues of a decode that must fail, each as `kind path reason`.
@@ -404,8 +394,9 @@ template <typename Type>
   REQUIRE_FALSE(decoded);
   Lines lines{};
   for (const auto& issue : decoded.error().issues) {
-    lines.push_back(enumerator_name(issue.kind) + " " +
-                    scrydantic::json_path(issue.path) + " " + issue.reason);
+    const std::string_view kind = scrydantic::enumerator_name(issue.kind);
+    lines.push_back(std::string{kind.empty() ? "an undeclared enumerator" : kind} +
+                    " " + scrydantic::json_path(issue.path) + " " + issue.reason);
   }
   return lines;
 }

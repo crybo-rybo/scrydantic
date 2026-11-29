@@ -11,6 +11,7 @@
 #include <scrydantic/codec.hpp>
 #include <scrydantic/diagnostics.hpp>
 #include <scrydantic/error.hpp>
+#include <scrydantic/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -169,6 +170,25 @@ TEST_CASE("named enumerators round-trip inside an optional and a vector") {
   CHECK(rejected.error().model_message ==
         "$.preferred is not a declared enumerator; must be one of: tools/call, other\n"
         "$.allowed[1] is not a declared enumerator; must be one of: tools/call, other");
+}
+
+TEST_CASE("named enumerators convert without JSON quotes or escaping") {
+  static_assert(scrydantic::enumerator_name(Quoted::said) == R"(say "hi")");
+  static_assert(scrydantic::enumerator_name(Quoted::tabbed) == "a\tb");
+  static_assert(scrydantic::enumerator_named<Quoted>(R"(say "hi")") == Quoted::said);
+  static_assert(scrydantic::enumerator_named<Quoted>("a\tb") == Quoted::tabbed);
+  static_assert(scrydantic::enumerator_name(Version::v2) == "2.0");
+  static_assert(scrydantic::enumerator_named<Version>("2.0") == Version::v2);
+  static_assert(!scrydantic::enumerator_named<Version>("v2").has_value());
+
+  for (const Quoted value : {Quoted::said, Quoted::tabbed}) {
+    const std::string_view raw = scrydantic::enumerator_name(value);
+    CHECK(scrydantic::enumerator_named<Quoted>(std::string{raw}) == value);
+    const auto encoded = scrydantic::encode(value);
+    REQUIRE(encoded);
+    CHECK(scrydantic::escape_json_string(raw) == encoded->text);
+    CHECK(scrydantic::decode<Quoted>(*encoded).value() == value);
+  }
 }
 
 // ---- Rejected at compile time ------------------------------------------------

@@ -10,7 +10,6 @@
 #include <limits>
 #include <memory>
 #include <memory_resource>
-#include <meta>
 #include <optional>
 #include <random>
 #include <scrydantic/annotations.hpp>
@@ -1318,26 +1317,11 @@ constexpr std::string_view stopped_line =
 
 } // namespace
 
-namespace {
-
-// A function template because GCC 16 reports -Wshadow for each expansion of a
-// `template for` in a function that is not one.
-template <typename Enum> [[nodiscard]] std::string enumerator_name(const Enum value) {
-  template for (constexpr std::meta::info enumerator :
-                std::define_static_array(std::meta::enumerators_of(^^Enum))) {
-    if (value == [:enumerator:]) {
-      return std::string{std::meta::identifier_of(enumerator)};
-    }
-  }
-  return "an undeclared enumerator";
-}
-
-} // namespace
-
 // Issues print as `kind at path: reason`, so a failed comparison shows them.
 template <> struct Catch::StringMaker<scrydantic::IssueKind> {
   static std::string convert(const scrydantic::IssueKind kind) {
-    return enumerator_name(kind);
+    const std::string_view name = scrydantic::enumerator_name(kind);
+    return std::string{name.empty() ? "an undeclared enumerator" : name};
   }
 };
 

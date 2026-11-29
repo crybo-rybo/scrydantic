@@ -1,9 +1,9 @@
-// fields_v, field_members_v, and enumerators_v: what the codec and the schema
-// already hold about an object's fields and an enum's enumerators, published
-// for a program that describes a type in a form of its own. The tests state
-// each view for every way a field gets its key, its required flag, and its
-// schema, and prove that a field's schema is the text its object's schema
-// holds under the key.
+// fields_v, field_members_v, enumerators_v, enumerator_named(), and
+// enumerator_name(): what the codec and the schema already hold about an
+// object's fields and an enum's enumerators, published for a program that
+// describes a type in a form of its own. The tests state each view for every
+// way a field gets its key, its required flag, and its schema, and prove that
+// a field's schema is the text its object's schema holds under the key.
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -475,7 +475,7 @@ std::vector<std::string> identifiers_of_empty(const Type& row) {
   return empty;
 }
 
-// ---- enumerators_v -----------------------------------------------------------
+// ---- enumerators_v, enumerator_named(), and enumerator_name() ----------------
 
 // Identifiers, in declaration order.
 static_assert(names_are<Sky>({"overcast", "clear"}));
@@ -486,6 +486,58 @@ static_assert(names_are<Mode>({"read-only", "rw", "append-only"}));
 static_assert(names_are<const Sky&>({"overcast", "clear"}));
 static_assert(std::same_as<decltype(scrydantic::enumerators_v<Sky>),
                            const std::array<std::string_view, 2>>);
+
+template <typename Enum> constexpr bool round_trips_all_names() {
+  for (const std::string_view name : scrydantic::enumerators_v<Enum>) {
+    const auto enumerator = scrydantic::enumerator_named<Enum>(name);
+    if (!enumerator || scrydantic::enumerator_name(*enumerator) != name) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(round_trips_all_names<Sky>());
+static_assert(round_trips_all_names<Channel>());
+static_assert(round_trips_all_names<Mode>());
+
+static_assert(scrydantic::enumerator_named<Mode>("read-only") == Mode::read_only);
+static_assert(scrydantic::enumerator_named<Mode>("rw") == Mode::read_write);
+static_assert(scrydantic::enumerator_named<Mode>("append-only") == Mode::append_only);
+static_assert(scrydantic::enumerator_name(Mode::read_only) == "read-only");
+static_assert(scrydantic::enumerator_name(Mode::read_write) == "rw");
+static_assert(scrydantic::enumerator_name(Mode::append_only) == "append-only");
+
+// Exact case-sensitive matching: renamed identifiers, empty, unlisted, and
+// case-only mismatches all return empty.
+static_assert(!scrydantic::enumerator_named<Mode>("read_only").has_value());
+static_assert(!scrydantic::enumerator_named<Mode>("read_write").has_value());
+static_assert(!scrydantic::enumerator_named<Mode>("READ-ONLY").has_value());
+static_assert(!scrydantic::enumerator_named<Mode>("Rw").has_value());
+static_assert(!scrydantic::enumerator_named<Mode>("").has_value());
+static_assert(!scrydantic::enumerator_named<Mode>("unknown").has_value());
+static_assert(!scrydantic::enumerator_named<Sky>("Clear").has_value());
+static_assert(!scrydantic::enumerator_named<Channel>("pre_release").has_value());
+
+// Undeclared values produce an empty view.
+static_assert(scrydantic::enumerator_name(static_cast<Mode>(999)).empty());
+static_assert(scrydantic::enumerator_name(static_cast<Sky>(-1)).empty());
+
+// Cv- and reference-qualified Enum arguments work cleanly.
+static_assert(std::same_as<decltype(scrydantic::enumerator_named<const Mode>("rw")),
+                           std::optional<Mode>>);
+static_assert(std::same_as<decltype(scrydantic::enumerator_named<const Mode&>("rw")),
+                           std::optional<Mode>>);
+static_assert(scrydantic::enumerator_named<const Mode>("rw") == Mode::read_write);
+static_assert(scrydantic::enumerator_named<const Mode&>("append-only") ==
+              Mode::append_only);
+constexpr Mode const_mode = Mode::read_write;
+static_assert(scrydantic::enumerator_name(const_mode) == "rw");
+static_assert(scrydantic::enumerator_name<const Mode>(const_mode) == "rw");
+static_assert(scrydantic::enumerator_name<const Mode&>(const_mode) == "rw");
+
+static_assert(noexcept(scrydantic::enumerator_named<Mode>("rw")));
+static_assert(noexcept(scrydantic::enumerator_name(Mode::read_write)));
 
 // ---- At run time -------------------------------------------------------------
 
@@ -589,6 +641,49 @@ TEST_CASE("enumerators_v lists the strings that the codec reads and writes") {
   }
   CHECK(scrydantic::schema_v<Mode> ==
         R"({"enum":["read-only","rw","append-only"],"type":"string"})");
+}
+
+TEST_CASE("enumerator_named and enumerator_name match encode and decode at run time") {
+  const std::array modes{Mode::read_only, Mode::read_write, Mode::append_only};
+  const auto& names = scrydantic::enumerators_v<Mode>;
+  REQUIRE(names.size() == modes.size());
+  for (std::size_t index = 0; index < names.size(); ++index) {
+    const std::string runtime_name{names[index]};
+    const auto found = scrydantic::enumerator_named<Mode>(runtime_name);
+    REQUIRE(found);
+    CHECK(*found == modes[index]);
+
+    const std::string_view returned = scrydantic::enumerator_name(modes[index]);
+    CHECK(returned == names[index]);
+    // Returned views point into static storage, matching enumerators_v.
+    CHECK(returned.data() == names[index].data());
+
+    // Round-trip agreement with encode() (without surrounding quotes) and decode().
+    const auto encoded = scrydantic::encode(modes[index]);
+    REQUIRE(encoded);
+    CHECK(encoded->text == '"' + std::string{returned} + '"');
+    const auto decoded = scrydantic::decode<Mode>(*encoded);
+    REQUIRE(decoded);
+    CHECK(*decoded == *found);
+  }
+
+  // Const-qualified Enum and const lvalue arguments.
+  const Mode value = Mode::read_write;
+  CHECK(scrydantic::enumerator_named<const Mode>(std::string{"rw"}) ==
+        Mode::read_write);
+  CHECK(scrydantic::enumerator_name(value) == "rw");
+  CHECK(scrydantic::enumerator_name<const Mode>(value) == "rw");
+
+  // Unlisted, empty, identifier-only, and case-differing names return nullopt.
+  for (const std::string bad :
+       {"", "read_only", "read_write", "READ-ONLY", "Rw", "append_only", "unknown"}) {
+    CHECK_FALSE(scrydantic::enumerator_named<Mode>(bad).has_value());
+  }
+
+  // Undeclared enumerator values return an empty view.
+  const auto undeclared = static_cast<Mode>(999);
+  CHECK(scrydantic::enumerator_name(undeclared).empty());
+  CHECK(scrydantic::enumerator_name(static_cast<Sky>(-1)).empty());
 }
 
 } // namespace field_metadata

@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <meta>
 #include <optional>
 #include <scrydantic/annotations.hpp>
 #include <scrydantic/codec.hpp>
@@ -139,24 +138,13 @@ template <typename Type>
   return scrydantic::decode<Type>(scrydantic::Json{.text = std::string{text}});
 }
 
-// A function template because GCC 16 reports -Wshadow for each expansion of a
-// `template for` in a function that is not one.
-template <typename Enum> [[nodiscard]] std::string enumerator_name(const Enum value) {
-  template for (constexpr std::meta::info enumerator :
-                std::define_static_array(std::meta::enumerators_of(^^Enum))) {
-    if (value == [:enumerator:]) {
-      return std::string{std::meta::identifier_of(enumerator)};
-    }
-  }
-  return "an undeclared enumerator";
-}
-
 // Each issue as `kind path reason`, so a failed comparison shows all three.
 [[nodiscard]] std::vector<std::string> issue_lines(const scrydantic::Error& error) {
   std::vector<std::string> lines{};
   for (const auto& issue : error.issues) {
-    lines.push_back(enumerator_name(issue.kind) + " " +
-                    scrydantic::json_path(issue.path) + " " + issue.reason);
+    const std::string_view kind = scrydantic::enumerator_name(issue.kind);
+    lines.push_back(std::string{kind.empty() ? "an undeclared enumerator" : kind} +
+                    " " + scrydantic::json_path(issue.path) + " " + issue.reason);
   }
   return lines;
 }

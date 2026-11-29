@@ -1203,8 +1203,9 @@ template <typename Type> consteval auto variant_tags() {
   }
 }
 
-// enumerators_v checks an enum as encode() does, which is where an unscoped
-// enum and two enumerators of one name are refused.
+// enumerators_v, enumerator_named(), and enumerator_name() check an enum as
+// encode() does, which is where an unscoped enum and two enumerators of one
+// name are refused.
 template <typename Type> consteval std::string_view enumerators_diagnostic() {
   if constexpr (kind_of(^^Type) != value_kind::enumeration) {
     return static_string(display(^^Type) +
