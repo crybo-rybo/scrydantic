@@ -122,7 +122,8 @@ tools_diagnostic(const std::string_view api = "scrydantic::bind") {
 /// name of the wrapper's own entry point, and then names the function, the
 /// parameter, and the reason. The rules are the ones bind() applies to a tool's
 /// parameters. Nothing is asked of the function's annotations or of its return
-/// type, and nothing of the object that calls a non-static member function.
+/// type, and nothing of the object that calls a non-static member function,
+/// which member_call_diagnostic() covers.
 /// @tparam Function Reflection of the function to bind.
 /// @tparam Context Call context the function may take first, or void for none.
 /// @param api Name of the function the user called.
@@ -143,7 +144,9 @@ arguments_diagnostic(const std::string_view api = "scrydantic::apply") {
 /// Toolbox and bind() apply to calling a member function on an object: access,
 /// cv- and ref-qualification, explicit object parameter initialization, and
 /// inheritance. Nothing is asked of the function's parameters, return type, or
-/// annotations; arguments_diagnostic() covers the parameters.
+/// annotations; arguments_diagnostic() covers the parameters. apply() and
+/// try_apply() fail to compile with this text, under their own names, for a
+/// call that breaks these rules.
 /// @tparam Function Reflection of the function to call.
 /// @tparam Object Class of the object to call it on (`const` for a const
 /// object), or void for a call with no object.

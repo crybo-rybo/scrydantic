@@ -594,36 +594,37 @@ consteval std::string tool_annotation_problem(const std::meta::info function) {
   return {};
 }
 
-// A member tool with an explicit object parameter is called on the toolbox its
-// binding holds, an lvalue that is const when the toolbox is. That lvalue must
-// initialize the parameter, as for any argument: a reference to the toolbox
-// class or a base of it binds directly, a by-value parameter copies the toolbox,
-// and a parameter of another type needs an implicit conversion.
+// A member function with an explicit object parameter is called on an lvalue
+// object, const when the object is: the toolbox a tool's binding holds, or the
+// object passed to apply(). That lvalue must initialize the parameter, as for
+// any argument: a reference to the object's class or a base of it binds
+// directly, a by-value parameter copies the object, and a parameter of another
+// type needs an implicit conversion.
 consteval std::string explicit_object_problem(const std::meta::info function,
-                                              const std::meta::info toolbox,
-                                              const bool const_toolbox) {
+                                              const std::meta::info object,
+                                              const bool const_object) {
   const auto declared = std::meta::type_of(std::meta::parameters_of(function).front());
   const auto type = std::meta::dealias(declared);
   const auto referred = std::meta::remove_reference(type);
   if (std::meta::is_rvalue_reference_type(type)) {
-    return "takes its explicit object parameter by rvalue reference, so the toolbox "
-           "object the tools are bound to cannot call it";
+    return "takes its explicit object parameter by rvalue reference, so an lvalue "
+           "object cannot call it";
   }
-  if (std::meta::is_lvalue_reference_type(type) && const_toolbox &&
+  if (std::meta::is_lvalue_reference_type(type) && const_object &&
       !std::meta::is_const_type(referred)) {
     return "takes its explicit object parameter by non-const reference, and the "
-           "toolbox is const";
+           "object is const";
   }
-  const auto object = const_toolbox ? std::meta::add_const(toolbox) : toolbox;
-  if (std::meta::is_convertible_type(std::meta::add_lvalue_reference(object), type)) {
+  const auto lvalue = const_object ? std::meta::add_const(object) : object;
+  if (std::meta::is_convertible_type(std::meta::add_lvalue_reference(lvalue), type)) {
     return {};
   }
-  if (!std::meta::is_reference_type(type) && plain_type(type) == toolbox) {
-    return "takes its explicit object parameter by value, and " + display(toolbox) +
-           " cannot be copy-initialized from an lvalue of " + display(object);
+  if (!std::meta::is_reference_type(type) && plain_type(type) == object) {
+    return "takes its explicit object parameter by value, and " + display(object) +
+           " cannot be copy-initialized from an lvalue of " + display(lvalue);
   }
   return "takes its explicit object parameter as " + display(declared) +
-         ", which an lvalue of " + display(object) + " does not convert to";
+         ", which an lvalue of " + display(lvalue) + " does not convert to";
 }
 
 // The functions that no binding can call.
@@ -647,11 +648,12 @@ consteval bool object_has_member(const std::meta::info object,
                                         std::meta::add_pointer(owner));
 }
 
-// `toolbox` is the class a member function is called on, or the null reflection
-// when called without an object.
+// Why `function` cannot be called on an object of class `object`, const when
+// `const_object` is, or without one when `object` is the null reflection. The
+// toolbox of a bound tool and the object of apply() are held to these alike.
 consteval std::string binding_problem(const std::meta::info function,
-                                      const std::meta::info toolbox,
-                                      const bool const_toolbox) {
+                                      const std::meta::info object,
+                                      const bool const_object) {
   if (auto reason = uncallable_problem(function); !reason.empty()) {
     return reason;
   }
@@ -663,23 +665,22 @@ consteval std::string binding_problem(const std::meta::info function,
   if (!bound) {
     return {};
   }
-  if (toolbox == std::meta::info{}) {
-    return "is a non-static member function; bind an object of " +
-           display(std::meta::parent_of(function)) + " as a toolbox";
+  if (object == std::meta::info{}) {
+    return "is a non-static member function, so it needs an object of " +
+           display(std::meta::parent_of(function));
   }
-  if (!object_has_member(toolbox, function)) {
+  if (!object_has_member(object, function)) {
     return "is a member function of " + display(std::meta::parent_of(function)) +
-           ", which cannot be called on an object of " + display(toolbox);
+           ", which cannot be called on an object of " + display(object);
   }
   if (has_explicit_object(function)) {
-    return explicit_object_problem(function, toolbox, const_toolbox);
+    return explicit_object_problem(function, object, const_object);
   }
   if (std::meta::is_rvalue_reference_qualified(function)) {
-    return "is &&-qualified, so the toolbox object the tools are bound to cannot "
-           "call it";
+    return "is &&-qualified, so an lvalue object cannot call it";
   }
-  if (const_toolbox && !std::meta::is_const(function)) {
-    return "is not a const member function, and the toolbox is const";
+  if (const_object && !std::meta::is_const(function)) {
+    return "is not a const member function, and the object is const";
   }
   return {};
 }

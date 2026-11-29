@@ -513,7 +513,7 @@ scrydantic_add_compile_fail_test(
 scrydantic_add_compile_fail_test(
   bind-member-function
   bind_member_function.cpp
-  "scrydantic::bind<^^Lamp::switch_on>(): Lamp::switch_on is a non-static member function; bind an object of Lamp as a toolbox"
+  "scrydantic::bind<^^Lamp::switch_on>(): Lamp::switch_on is a non-static member function, so it needs an object of Lamp"
 )
 scrydantic_add_compile_fail_test(
   misplaced-context
@@ -878,7 +878,17 @@ scrydantic_add_compile_fail_test(
 scrydantic_add_compile_fail_test(
   apply-without-object
   apply_without_object.cpp
-  "scrydantic::apply<^^Lamp::dim>(): Lamp::dim is a non-static member function; pass the object to call it on, as apply(object, arguments)"
+  "scrydantic::apply<^^Lamp::dim>(): Lamp::dim is a non-static member function, so it needs an object of Lamp; pass one, as apply(object, arguments)"
+)
+scrydantic_add_compile_fail_test(
+  apply-private-member
+  apply_private_member.cpp
+  "scrydantic::apply<^^Lamp::dim>(): Lamp::dim is not a public member function"
+)
+scrydantic_add_compile_fail_test(
+  apply-const-object
+  apply_const_object.cpp
+  "scrydantic::apply<^^Lamp::dim>(): Lamp::dim is not a const member function, and the object is const"
 )
 scrydantic_add_compile_fail_test(
   annotated-supplied-parameter

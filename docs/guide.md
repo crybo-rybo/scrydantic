@@ -1481,7 +1481,8 @@ steps that `bind` is made of are public for this, and none of them needs a
   or without one when `Object` is `void`: access, `const` and `&&`
   qualification, explicit object parameters, and inheritance, under the name
   of your own function. It is empty when `apply` can call it so, and says
-  nothing of the function's parameters, return type, or annotations.
+  nothing of the function's parameters, return type, or annotations. `apply`
+  and `try_apply` fail to compile with this reason when they cannot.
 - `annotated_functions_of(^^scope, ^^annotation)` lists the functions of a
   namespace or a class that carry your own annotation, in declaration order.
 

@@ -340,20 +340,23 @@ decltype(auto) apply_function(Object* object, Args& arguments, Supplied&&... sup
   }
 }
 
-// Why apply() cannot call a bound function without an object; empty when it
-// can, and for an unbound one, which arguments_t has already reported.
+// Why `api` cannot call a bound function on an `Object`, or without one when
+// `Object` is void: member_call_problem, which a call that needs an object
+// follows with `call`, the overload that takes one. Empty when it can, and for
+// an unbound function, which arguments_t has already reported.
 template <typename Binding, typename Object>
-consteval std::string_view object_diagnostic() {
-  if constexpr (is_bound_v<Binding> && std::is_void_v<Object>) {
+consteval std::string_view object_diagnostic(const std::string_view api,
+                                             const std::string_view call) {
+  if constexpr (is_bound_v<Binding>) {
     const auto function = Binding::function;
-    if (std::meta::is_class_member(function) &&
-        !std::meta::is_static_member(function)) {
-      return static_string(
-          call_diagnostic("scrydantic::apply", function,
-                          entity_name(function) +
-                              " is a non-static member function; pass the object to "
-                              "call it on, as apply(object, arguments)"));
+    auto reason = member_call_problem(function, ^^Object);
+    if (reason.empty()) {
+      return {};
     }
+    if (std::is_void_v<Object> && std::meta::is_public(function)) {
+      reason += "; pass one, as " + owned_text(call);
+    }
+    return static_string(call_diagnostic(api, function, reason));
   }
   return {};
 }
@@ -378,7 +381,10 @@ template <typename Binding> consteval std::string_view refusal_diagnostic() {
 template <typename Binding, typename Context, typename Object, typename Args>
 decltype(auto) apply_binding(Object* object, const context_argument_t<Context>& context,
                              Args& arguments) {
-  constexpr std::string_view problem = object_diagnostic<Binding, Object>();
+  constexpr std::string_view problem = object_diagnostic<Binding, Object>(
+      "scrydantic::apply", std::is_void_v<Context>
+                               ? "apply(object, arguments)"
+                               : "apply(object, context, arguments)");
   static_assert(problem.empty(), problem);
   constexpr std::string_view refusal = refusal_diagnostic<Binding>();
   static_assert(refusal.empty(), refusal);
@@ -418,7 +424,8 @@ template <typename Applied, typename Call>
 // a supplier's refusal in.
 template <typename Binding, typename Context, typename Object, typename Args>
 auto try_apply_binding(Object* object, const Context& context, Args& arguments) {
-  constexpr std::string_view problem = object_diagnostic<Binding, Object>();
+  constexpr std::string_view problem = object_diagnostic<Binding, Object>(
+      "scrydantic::try_apply", "try_apply(object, context, arguments)");
   static_assert(problem.empty(), problem);
   if constexpr (is_bound_v<Binding> && problem.empty()) {
     using Return = typename[:std::meta::return_type_of(Binding::function):];
