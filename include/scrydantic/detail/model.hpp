@@ -710,6 +710,34 @@ template <typename Enum>
 inline constexpr auto declared_enumerators_v =
     std::define_static_array(std::meta::enumerators_of(^^Enum));
 
+// The enumerator of Enum whose JSON name is `name`, or empty when none is.
+template <typename Enum>
+[[nodiscard]] constexpr std::optional<Enum>
+find_enumerator(const std::string_view name) noexcept {
+  template for (constexpr std::meta::info enumerator : declared_enumerators_v<Enum>) {
+    constexpr std::string_view json_name = json_name_of(enumerator);
+    if (name == json_name) {
+      return [:enumerator:];
+    }
+  }
+  return std::nullopt;
+}
+
+// The JSON name of an enumerator of Enum, or empty for an undeclared value,
+// since no name is empty. write_enum() keeps a loop of its own only to append
+// the name quoted at compile time; both read json_name_of().
+template <typename Enum>
+[[nodiscard]] constexpr std::string_view
+find_enumerator_name(const Enum value) noexcept {
+  template for (constexpr std::meta::info enumerator : declared_enumerators_v<Enum>) {
+    constexpr std::string_view json_name = json_name_of(enumerator);
+    if (value == [:enumerator:]) {
+      return json_name;
+    }
+  }
+  return {};
+}
+
 // ---- Static text -------------------------------------------------------------
 
 // Copies static text one character at a time. Under AddressSanitizer GCC 16

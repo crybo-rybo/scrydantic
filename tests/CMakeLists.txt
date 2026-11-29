@@ -951,6 +951,26 @@ scrydantic_add_compile_fail_test(
   "Color does not satisfy scrydantic::Encodable: Color is an unscoped enum; reflected enums are enum class"
 )
 scrydantic_add_compile_fail_test(
+  enumerator-named-non-enum
+  enumerator_named_non_enum.cpp
+  "Palette is not an enum, so it has no enumerator names"
+)
+scrydantic_add_compile_fail_test(
+  enumerator-named-unscoped-enum
+  enumerator_named_unscoped_enum.cpp
+  "Color does not satisfy scrydantic::Encodable: Color is an unscoped enum; reflected enums are enum class"
+)
+scrydantic_add_compile_fail_test(
+  enumerator-name-non-enum
+  enumerator_name_non_enum.cpp
+  "Palette is not an enum, so it has no enumerator names"
+)
+scrydantic_add_compile_fail_test(
+  enumerator-name-unscoped-enum
+  enumerator_name_unscoped_enum.cpp
+  "Color does not satisfy scrydantic::Encodable: Color is an unscoped enum; reflected enums are enum class"
+)
+scrydantic_add_compile_fail_test(
   constrained-map
   constrained_map.cpp
   "Labels::values: carries scrydantic::items, which applies to std::vector members, not to std::map<"

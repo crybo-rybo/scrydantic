@@ -5,6 +5,7 @@
 #endif
 
 #include <meta>
+#include <optional>
 #include <scrydantic/annotations.hpp>
 #include <scrydantic/decode_options.hpp>
 #include <scrydantic/detail/decode.hpp>
@@ -389,6 +390,52 @@ inline constexpr auto field_members_v =
 template <typename Enum>
 inline constexpr auto enumerators_v =
     detail::enumerator_json_names<std::remove_cvref_t<Enum>>();
+
+/// The enumerator whose JSON name is `name`, or empty when none is: what
+/// decode<Enum>() accepts, without the JSON string around it.
+///
+/// The match is exact and case-sensitive, accounting for scrydantic::name on
+/// enumerators and scrydantic::rename_all on the enum. A type that is not an
+/// Encodable enum fails to compile with the reason.
+/// @tparam Enum Scoped enum from the Encodable family.
+/// @param name JSON enumerator name to look up.
+/// @return The matching enumerator, or std::nullopt when no enumerator has
+/// `name`.
+template <typename Enum>
+[[nodiscard]] constexpr std::optional<std::remove_cvref_t<Enum>>
+enumerator_named(const std::string_view name) noexcept {
+  using Plain = std::remove_cvref_t<Enum>;
+  constexpr std::string_view problem = detail::enumerators_diagnostic<Plain>();
+  static_assert(problem.empty(), problem);
+  if constexpr (!problem.empty()) {
+    return std::nullopt;
+  } else {
+    return detail::find_enumerator<Plain>(name);
+  }
+}
+
+/// The JSON name of an enumerator: what encode() writes for it, without the
+/// quotes. Empty for a value that is not an enumerator.
+///
+/// Accounts for scrydantic::name on enumerators and scrydantic::rename_all on
+/// the enum. The returned view points into static storage. A name that is not
+/// UTF-8, for which encode() fails, is still returned as written. A type that is
+/// not an Encodable enum fails to compile with the reason.
+/// @tparam Enum Scoped enum from the Encodable family.
+/// @param value Enumerator value to name.
+/// @return The enumerator's JSON name, or an empty view when `value` is not a
+/// declared enumerator.
+template <typename Enum>
+[[nodiscard]] constexpr std::string_view enumerator_name(const Enum value) noexcept {
+  using Plain = std::remove_cvref_t<Enum>;
+  constexpr std::string_view problem = detail::enumerators_diagnostic<Plain>();
+  static_assert(problem.empty(), problem);
+  if constexpr (!problem.empty()) {
+    return {};
+  } else {
+    return detail::find_enumerator_name<Plain>(value);
+  }
+}
 
 /// The tags of a tagged variant's alternatives, in alternative order.
 ///

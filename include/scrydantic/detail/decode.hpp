@@ -205,11 +205,8 @@ template <typename Enum>
   if (view.kind() != JsonKind::string) {
     return here.fail(IssueKind::wrong_type, "must be an enumerator name");
   }
-  const auto text = *view.string();
-  template for (constexpr std::meta::info enumerator : declared_enumerators_v<Enum>) {
-    if (text == json_name_of(enumerator)) {
-      return [:enumerator:];
-    }
+  if (const auto value = find_enumerator<Enum>(*view.string())) {
+    return *value;
   }
   return here.fail(IssueKind::unknown_enumerator,
                    std::string{"is not a declared enumerator; must be one of: "} +

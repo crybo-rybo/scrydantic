@@ -1381,6 +1381,14 @@ result, see [For library authors](#for-library-authors).
   reads annotations of its own.
 - `enumerators_v<E>` lists the JSON names of an enum's enumerators, in
   declaration order.
+- `enumerator_named<E>(name)` returns the enumerator whose JSON name is `name`
+  as a `std::optional<E>`, or empty when none matches: what `decode<E>()`
+  accepts, without the JSON string around it. It is `constexpr` and matches
+  exact, case-sensitive names.
+- `enumerator_name(value)` returns the JSON name of an enumerator as a
+  `constexpr` `std::string_view` into static storage, or empty for a value that
+  is not a declared enumerator: what `encode()` writes for it, without the
+  quotes.
 
 These lists hold what the codec and the schema already use, so a help text, a
 form, or a table built from them follows `name`, `rename_all`, `skip_null`,
