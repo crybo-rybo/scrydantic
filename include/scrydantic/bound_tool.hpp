@@ -74,8 +74,8 @@ namespace scrydantic {
 /// callable that takes a `const JsonView&` reads the view of a view call and the
 /// parsed text of a text call. A callable that takes `Json` is kept as it is:
 /// it receives the text of a text call as passed, neither parsed nor checked,
-/// and for a view call the view's canonical text, JsonView::to_json(), which is
-/// written once per call. A default-constructed ToolFunction is empty, which
+/// and for a view call the text the view was parsed from, JsonView::source(),
+/// copied once per call. A default-constructed ToolFunction is empty, which
 /// `if (!handler)` and a comparison with `nullptr` test; calling an empty one is
 /// undefined behavior.
 /// @tparam Context Call context passed to every invocation, or void for none.

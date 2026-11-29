@@ -452,11 +452,11 @@ TEST_CASE("a handler written to read text is given text, as passed or as the vie
   REQUIRE(unchecked);
   CHECK(unchecked->text == R"("{")");
 
-  // A view reaches it as the view's canonical text.
+  // A view reaches it as the text the view was parsed from.
   const auto from_view =
       tool.invoke(arguments_of(request_with(R"({ "b": 2, "a": 1.50 })")));
   REQUIRE(from_view);
-  CHECK(from_view->text == R"("{\"a\":1.5,\"b\":2}")");
+  CHECK(from_view->text == R"("{ \"b\": 2, \"a\": 1.50 }")");
 
   // With a context, and through a set.
   std::vector<scrydantic::BoundTool<Session>> tools{};
@@ -472,7 +472,7 @@ TEST_CASE("a handler written to read text is given text, as passed or as the vie
   const auto echoed = set->invoke("echo", Session{.user = "ed"},
                                   arguments_of(request_with("[ 1 , 2 ]")));
   REQUIRE(echoed);
-  CHECK(echoed->text == R"("ed[1,2]")");
+  CHECK(echoed->text == R"("ed[ 1 , 2 ]")");
 }
 
 TEST_CASE("an empty handler tests as empty, and a moved one keeps its form") {

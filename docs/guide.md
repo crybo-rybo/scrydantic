@@ -1320,8 +1320,8 @@ scrydantic::BoundTool<> tool{
 returns a `Result<Json>`. Write it to take a `const JsonView&`, and it is given
 the view of a view call and the parsed text of a text call. A callable that
 takes `Json` still works. It is given a text call's text as it was passed, not
-parsed and not checked, and for a view call the view's canonical text, which
-`to_json()` writes once per call:
+parsed and not checked, and for a view call the text the view was parsed
+from, which `source()` gives, copied once per call:
 
 ```cpp
 tool.invoke = [](const scrydantic::JsonView& arguments)
