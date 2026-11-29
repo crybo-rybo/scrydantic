@@ -103,14 +103,12 @@ consteval bool append_default_number(std::string& output, const Float value) {
 
 template <typename Enum>
 consteval bool append_default_enumerator(std::string& output, const Enum value) {
-  template for (constexpr std::meta::info enumerator : declared_enumerators_v<Enum>) {
-    if (value == [:enumerator:]) {
-      const auto name = json_name_of(enumerator);
-      append_json_string(output, name);
-      return is_utf8(name);
-    }
+  const std::string_view name = find_enumerator_name<Enum>(value);
+  if (name.empty()) {
+    return false;
   }
-  return false;
+  append_json_string(output, name);
+  return is_utf8(name);
 }
 
 template <typename Sequence>

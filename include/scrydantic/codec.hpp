@@ -418,8 +418,9 @@ enumerator_named(const std::string_view name) noexcept {
 /// quotes. Empty for a value that is not an enumerator.
 ///
 /// Accounts for scrydantic::name on enumerators and scrydantic::rename_all on
-/// the enum. The returned view points into static storage. A type that is not
-/// an Encodable enum fails to compile with the reason.
+/// the enum. The returned view points into static storage. A name that is not
+/// UTF-8, for which encode() fails, is still returned as written. A type that is
+/// not an Encodable enum fails to compile with the reason.
 /// @tparam Enum Scoped enum from the Encodable family.
 /// @param value Enumerator value to name.
 /// @return The enumerator's JSON name, or an empty view when `value` is not a

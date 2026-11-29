@@ -723,7 +723,9 @@ find_enumerator(const std::string_view name) noexcept {
   return std::nullopt;
 }
 
-// The JSON name of an enumerator of Enum, or empty for an undeclared value.
+// The JSON name of an enumerator of Enum, or empty for an undeclared value,
+// since no name is empty. write_enum() keeps a loop of its own only to append
+// the name quoted at compile time; both read json_name_of().
 template <typename Enum>
 [[nodiscard]] constexpr std::string_view
 find_enumerator_name(const Enum value) noexcept {
