@@ -1379,6 +1379,9 @@ result, see [For library authors](#for-library-authors).
 - `field_members_v<T>` is the reflection of the data member behind each field,
   in the same order, for compile-time code that splices a member's type or
   reads annotations of its own.
+- `declaration_order_v<T>` gives the indexes into `keys_v<T>`, `fields_v<T>`,
+  and `field_members_v<T>` in C++ declaration order, with each `flatten` member
+  replaced in place by its own fields.
 - `enumerators_v<E>` lists the JSON names of an enum's enumerators, in
   declaration order.
 - `enumerator_named<E>(name)` returns the enumerator whose JSON name is `name`
@@ -1403,6 +1406,23 @@ for (const scrydantic::FieldDescriptor& field : scrydantic::fields_v<Booking>) {
 // city (required) {"type":"string"}
 // guests (required) {"maximum":8,"minimum":1,"type":"integer"}
 // note {"default":"","maxLength":200,"type":"string"}
+```
+
+To visit the fields in C++ declaration order instead of lexical key order, index
+through `declaration_order_v<T>` at run time or with `template for`:
+
+```cpp
+for (const std::size_t index : scrydantic::declaration_order_v<Booking>) {
+  const auto& field = scrydantic::fields_v<Booking>[index];
+  std::cout << field.key << '\n';
+}
+
+template for (constexpr std::size_t index :
+              scrydantic::declaration_order_v<Booking>) {
+  constexpr std::meta::info member = scrydantic::field_members_v<Booking>[index];
+  using Member = typename[:std::meta::type_of(member):];
+  // ...
+}
 ```
 
 A field's `schema` is the text under its key in `schema_v<T>`. Where the
@@ -1444,7 +1464,8 @@ steps that `bind` is made of are public for this, and none of them needs a
 - `fields_v<arguments_t<^^fn>>` lists the function's parameters: each one's
   key, its description, whether a call must give it, and its schema.
   `field_members_v` gives the member behind each, to read your own annotations
-  from.
+  from, and `declaration_order_v<arguments_t<^^fn>>` visits them in parameter
+  order.
 - `apply<^^fn>(std::move(arguments))` calls the function with that object and
   returns exactly what the function returns: any type, including `void`, a
   reference, a `Result`, and a type that Scrydantic cannot encode. Nothing

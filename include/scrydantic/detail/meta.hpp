@@ -1167,6 +1167,25 @@ template <typename Type> consteval auto object_field_members() {
   }
 }
 
+// The indexes into keys_v<Type>, fields_v<Type>, and field_members_v<Type> of
+// the fields in declaration order, as declaration_order_v lists them.
+template <typename Type> consteval auto object_declaration_order() {
+  constexpr std::string_view problem = keys_diagnostic<Type>();
+  static_assert(problem.empty(), problem);
+  if constexpr (!problem.empty()) {
+    return std::array<std::size_t, 0>{};
+  } else {
+    constexpr auto fields = field_layouts_v<Type>;
+    std::array<std::size_t, fields.size()> order{};
+    if constexpr (!fields.empty()) {
+      for (std::size_t index = 0; index < fields.size(); ++index) {
+        order[fields[index].declared_index] = index;
+      }
+    }
+    return order;
+  }
+}
+
 // tags_v pairs a tag with every alternative, by index, so it is defined for a
 // variant whose every alternative carries one.
 template <typename Type> consteval std::string_view tags_diagnostic() {

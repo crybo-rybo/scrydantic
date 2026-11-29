@@ -801,6 +801,11 @@ scrydantic_add_compile_fail_test(
   "Port is a transparent wrapper, so it has no JSON object keys"
 )
 scrydantic_add_compile_fail_test(
+  transparent-declaration-order
+  transparent_declaration_order.cpp
+  "Port is a transparent wrapper, so it has no JSON object keys"
+)
+scrydantic_add_compile_fail_test(
   transparent-recursive
   transparent_recursive.cpp
   "Loop is a recursive transparent wrapper; only plain aggregates can be recursive"
@@ -939,6 +944,11 @@ scrydantic_add_compile_fail_test(
   field-members-of-non-object
   field_members_of_non_object.cpp
   "std::vector<Point> is not a plain aggregate, so it has no JSON object keys"
+)
+scrydantic_add_compile_fail_test(
+  declaration-order-of-non-object
+  declaration_order_of_non_object.cpp
+  "std::variant<Circle> is not a plain aggregate, so it has no JSON object keys"
 )
 scrydantic_add_compile_fail_test(
   enumerators-of-non-enum
