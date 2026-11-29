@@ -162,6 +162,7 @@ public:
   [[nodiscard]] std::optional<std::string_view> string() const noexcept;
   [[nodiscard]] std::size_t size() const noexcept;
   [[nodiscard]] json_node find(std::string_view name) const noexcept;
+  [[nodiscard]] std::string_view source() const noexcept;
   [[nodiscard]] Json to_json() const;
 
   // An array's element. Requires an array and an index below its size().

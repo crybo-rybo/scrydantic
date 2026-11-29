@@ -62,6 +62,7 @@ TEST_CASE("json values report their kind and nothing else") {
   CHECK(document.find("g")->find("a") == nullptr);
   CHECK(json::Value{}.is_null());
   CHECK(json::Value{}.size() == 0);
+  CHECK(json::Value{}.source() == "null");
 }
 
 TEST_CASE("json objects sort keys by byte and keep the last duplicate") {

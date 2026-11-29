@@ -290,6 +290,8 @@ TEST_CASE("an empty public JSON view is safely inspectable") {
   CHECK_FALSE(view.value_at(0));
   CHECK_FALSE(view.find("anything"));
   CHECK(view.depth() == 0);
+  CHECK(view.source() == "null");
+  CHECK(view.to_json().text == "null");
 }
 
 TEST_CASE("the public JSON view knows how deep its value nests") {
@@ -379,14 +381,78 @@ TEST_CASE("the public JSON view does not refer to the text it was parsed from") 
   // The text is too long for the small-string buffer, so a view that kept
   // pointing into it would read freed memory.
   const auto document = [] {
-    const std::string text = R"({"key":["a value longer than the small buffer"]})";
+    const std::string text =
+        R"(  {"key":["a value longer than the small buffer", 1.50]}  )";
     return JsonView::parse(text);
   }();
 
   REQUIRE(document);
+  CHECK(document->source() ==
+        R"({"key":["a value longer than the small buffer", 1.50]})");
   CHECK(document->key_at(0) == "key");
-  CHECK(document->find("key")->at(0)->string() ==
-        "a value longer than the small buffer");
+  const auto list = document->find("key");
+  REQUIRE(list);
+  CHECK(list->source() == R"(["a value longer than the small buffer", 1.50])");
+  CHECK(list->at(0)->string() == "a value longer than the small buffer");
+  CHECK(list->at(0)->source() == R"("a value longer than the small buffer")");
+  CHECK(list->at(1)->source() == "1.50");
+}
+
+TEST_CASE("JsonView::source() preserves the original text of every JSON kind") {
+  constexpr std::string_view raw =
+      " \t\n{ \"z\" : [ null , true , false , -42 , 99 , 1.50 , 1e2 , -0 , "
+      "123456789012345678901234567890 , 0.10000000000000000001 , "
+      "\"\\u0041\\/\\n\" , \"\" ] , \"dup\" : 1.00 , \"dup\" : 2.50 }\r\n ";
+
+  const auto document = JsonView::parse(raw);
+  REQUIRE(document);
+
+  constexpr std::string_view trimmed =
+      "{ \"z\" : [ null , true , false , -42 , 99 , 1.50 , 1e2 , -0 , "
+      "123456789012345678901234567890 , 0.10000000000000000001 , "
+      "\"\\u0041\\/\\n\" , \"\" ] , \"dup\" : 1.00 , \"dup\" : 2.50 }";
+  CHECK(document->source() == trimmed);
+
+  const auto array = document->find("z");
+  REQUIRE(array);
+  CHECK(array->source() == "[ null , true , false , -42 , 99 , 1.50 , 1e2 , -0 , "
+                           "123456789012345678901234567890 , 0.10000000000000000001 , "
+                           "\"\\u0041\\/\\n\" , \"\" ]");
+  CHECK(array->at(0)->source() == "null");
+  CHECK(array->at(1)->source() == "true");
+  CHECK(array->at(2)->source() == "false");
+  CHECK(array->at(3)->source() == "-42");
+  CHECK(array->at(4)->source() == "99");
+  CHECK(array->at(5)->source() == "1.50");
+  CHECK(array->at(6)->source() == "1e2");
+  CHECK(array->at(7)->source() == "-0");
+  CHECK(array->at(8)->source() == "123456789012345678901234567890");
+  CHECK(array->at(9)->source() == "0.10000000000000000001");
+  CHECK(array->at(10)->source() == R"("\u0041\/\n")");
+  CHECK(array->at(10)->string() == "A/\n");
+  CHECK(array->at(11)->source() == R"("")");
+  CHECK(array->at(11)->string() == "");
+
+  // Duplicate keys keep the last occurrence's value and source, while the
+  // enclosing object's source keeps the full original object text.
+  const auto dup = document->find("dup");
+  REQUIRE(dup);
+  CHECK(dup->number() == 2.5);
+  CHECK(dup->source() == "2.50");
+}
+
+TEST_CASE("a child view's source() stays valid after the parent view is destroyed") {
+  const auto child = [] {
+    const auto document = JsonView::parse(
+        std::string{R"( { "nested" : { "b" : 1.50 , "a" : "\u0041" } } )"});
+    REQUIRE(document);
+    return *document->find("nested");
+  }();
+
+  CHECK(child.source() == R"({ "b" : 1.50 , "a" : "\u0041" })");
+  CHECK(child.find("b")->source() == "1.50");
+  CHECK(child.find("a")->source() == R"("\u0041")");
+  CHECK(child.find("a")->string() == "A");
 }
 
 TEST_CASE("escape_json_string quotes and escapes control characters") {

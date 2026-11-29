@@ -1117,18 +1117,36 @@ TEST_CASE("document-like values round trip byte for byte") {
   CHECK(canonical->text == text);
 }
 
-TEST_CASE("decoding a JSON member captures the canonical text of any value") {
-  const auto decoded = decode_text<Payload>(R"({"body":{"b":[1, 2.50],"a":null}})");
+TEST_CASE("decoding a JSON member captures the source text of any value") {
+  constexpr std::string_view raw_body =
+      R"({"b":[1, 2.50, 1e2, -0, 123456789012345678901234567890, 0.10000000000000000001],)"
+      R"("s":"\u0041","dup":1,"dup":2,"a":null})";
+  const auto decoded = decode_text<Payload>(std::string{R"({"body":  )"} +
+                                            std::string{raw_body} + "  }");
   REQUIRE(decoded);
-  CHECK(decoded->body.text == R"({"a":null,"b":[1,2.5]})");
+  CHECK(decoded->body.text == raw_body);
+
+  // encode_verbatim() preserves the decoded payload byte for byte, while
+  // encode() still canonicalizes it.
+  const auto verbatim = scrydantic::encode_verbatim(*decoded);
+  REQUIRE(verbatim);
+  CHECK(verbatim->text == R"({"body":)" + std::string{raw_body} + "}");
+  const auto canonical = scrydantic::encode(*decoded);
+  REQUIRE(canonical);
+  CHECK(
+      canonical->text ==
+      R"({"body":{"a":null,"b":[1,2.5,100,-0,1.2345678901234568E29,0.1],"dup":2,"s":"A"}})");
 
   CHECK(decode_text<Payload>(R"({"body":null})")->body.text == "null");
   CHECK_FALSE(decode_text<Payload>("{}"));
   CHECK(scrydantic::encode(ConstView{.value = 4})->text == R"({"value":4})");
   CHECK(decode_text<Payload>(R"({"body":"text"})")->body.text == R"("text")");
-  CHECK(decode_text<scrydantic::Json>("[true]")->text == "[true]");
+  CHECK(decode_text<scrydantic::Json>("  [ true , 1.50 ]  ")->text ==
+        "[ true , 1.50 ]");
   CHECK_FALSE(decode_text<std::optional<scrydantic::Json>>("null")->has_value());
-  CHECK(decode_text<std::optional<scrydantic::Json>>("{}")->value().text == "{}");
+  CHECK(decode_text<std::optional<scrydantic::Json>>("  { \"z\" : 1.00 , \"a\" : 2 }  ")
+            ->value()
+            .text == R"({ "z" : 1.00 , "a" : 2 })");
 }
 
 TEST_CASE("JsonView serializes the viewed node canonically") {
@@ -1195,7 +1213,7 @@ TEST_CASE("decode() reads the value its view shows and owns what it returns") {
       scrydantic::decode<scrydantic::Json>(*scrydantic::JsonView::parse(
           R"( { "key" : "a string longer than the small buffer" } )"));
   REQUIRE(payload);
-  CHECK(payload->text == R"({"key":"a string longer than the small buffer"})");
+  CHECK(payload->text == R"({ "key" : "a string longer than the small buffer" })");
 
   // An empty view shows a null.
   const scrydantic::JsonView empty{};
@@ -1647,18 +1665,19 @@ TEST_CASE("decode() reports the same failures for JSON text as for a Json") {
 
 TEST_CASE("decode<Json>() reads text, a Json, and a view as the same value") {
   // A Json argument is JSON text to parse, not the value to return, so decoding
-  // it into a Json captures its canonical text as decoding any other text does.
-  constexpr std::string_view text = R"({"b":[1, 2.50],"a":null})";
-  constexpr std::string_view canonical = R"({"a":null,"b":[1,2.5]})";
+  // it into a Json validates it and captures its trimmed source text as
+  // decoding any other text does.
+  constexpr std::string_view text = R"(  {"b":[1, 2.50],"a":null}  )";
+  constexpr std::string_view expected = R"({"b":[1, 2.50],"a":null})";
   const auto parsed = scrydantic::JsonView::parse(text);
   REQUIRE(parsed);
 
-  CHECK(scrydantic::decode<scrydantic::Json>(text)->text == canonical);
-  CHECK(scrydantic::decode<scrydantic::Json>(std::string{text})->text == canonical);
+  CHECK(scrydantic::decode<scrydantic::Json>(text)->text == expected);
+  CHECK(scrydantic::decode<scrydantic::Json>(std::string{text})->text == expected);
   CHECK(
       scrydantic::decode<scrydantic::Json>(scrydantic::Json{.text = std::string{text}})
-          ->text == canonical);
-  CHECK(scrydantic::decode<scrydantic::Json>(*parsed)->text == canonical);
+          ->text == expected);
+  CHECK(scrydantic::decode<scrydantic::Json>(*parsed)->text == expected);
   CHECK_FALSE(scrydantic::decode<scrydantic::Json>("{"));
 }
 

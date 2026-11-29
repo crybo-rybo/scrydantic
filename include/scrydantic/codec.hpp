@@ -33,7 +33,7 @@ namespace scrydantic {
 /// of supported members, and variants whose alternatives a JSON value's kind
 /// tells apart. A `Json` is any JSON value: its schema is
 /// the empty schema `{}`, which accepts every value, decoding captures the
-/// canonical text of whatever value sits at its position, `null` included, and
+/// source text of whatever value sits at its position, `null` included, and
 /// encoding checks that text and splices it, so a document can carry an opaque
 /// payload through a typed value. An indirect encodes, decodes, and has the
 /// schema of the value it owns, and `std::optional<std::indirect<T>>` is its

@@ -813,3 +813,12 @@ TEST_CASE("coerce_structures reads a map from a string that spells an object") {
   REQUIRE_FALSE(strict);
   CHECK(strict.error().model_message == "$ must be an object");
 }
+
+TEST_CASE("a Json member inside a coerced structure keeps its source text") {
+  constexpr std::string_view inner =
+      R"({"raw": { "z" : 1.50 , "a" : 123456789012345678901234567890 } })";
+  const auto decoded = scrydantic::decode<Untouched>(quoted(inner), structures);
+  REQUIRE(decoded);
+  CHECK(decoded->raw.text ==
+        R"({ "z" : 1.50 , "a" : 123456789012345678901234567890 })");
+}

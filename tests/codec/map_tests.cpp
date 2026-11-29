@@ -573,14 +573,16 @@ TEST_CASE("a map of variants decodes each entry by its tag") {
         "$.b.type is a required member; must be one of: circle, square");
 }
 
-TEST_CASE("a map of Json holds each entry's canonical text, and writes it back") {
+TEST_CASE("a map of Json holds each entry's source text, and writes it back") {
   const auto decoded = decode_text<Payloads>(
       R"({"by_name":{"list":[ 1, 2 ],"object":{"b":1,"a":2.50},"nothing":null}})");
   REQUIRE(decoded);
   REQUIRE(decoded->by_name.size() == 3);
-  CHECK(decoded->by_name.at("list").text == "[1,2]");
-  CHECK(decoded->by_name.at("object").text == R"({"a":2.5,"b":1})");
+  CHECK(decoded->by_name.at("list").text == "[ 1, 2 ]");
+  CHECK(decoded->by_name.at("object").text == R"({"b":1,"a":2.50})");
   CHECK(decoded->by_name.at("nothing").text == "null");
+  CHECK(scrydantic::encode_verbatim(*decoded)->text ==
+        R"({"by_name":{"list":[ 1, 2 ],"nothing":null,"object":{"b":1,"a":2.50}}})");
   CHECK(scrydantic::encode(*decoded)->text ==
         R"({"by_name":{"list":[1,2],"nothing":null,"object":{"a":2.5,"b":1}}})");
 
