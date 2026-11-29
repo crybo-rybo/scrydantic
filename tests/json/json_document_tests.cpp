@@ -196,6 +196,23 @@ TEST_CASE("json integers are plain digit strings that fit their kind") {
   CHECK(parse_ok("0").unsigned_integer() == 0U);
 }
 
+TEST_CASE("json Value::integer reads any whole number that fits int64") {
+  CHECK(parse_ok("0").integer() == std::int64_t{0});
+  CHECK(parse_ok("5").integer() == std::int64_t{5});
+  CHECK(parse_ok("-5").integer() == std::int64_t{-5});
+  CHECK(parse_ok("9223372036854775807").integer() ==
+        std::numeric_limits<std::int64_t>::max());
+  CHECK(parse_ok("-9223372036854775808").integer() ==
+        std::numeric_limits<std::int64_t>::min());
+  for (const std::string_view text :
+       {"9223372036854775808", "18446744073709551615", "1.5", "1.0", "-0", "\"5\"",
+        "true", "null", "[]", "{}"}) {
+    INFO(text);
+    CHECK_FALSE(parse_ok(text).integer());
+  }
+  CHECK_FALSE(json::Value{}.integer());
+}
+
 TEST_CASE("json numbers with a fraction or exponent are doubles even when whole") {
   for (const auto text : {"1.0", "1e2", "1E+2", "0e5", "1.0e19"}) {
     INFO(text);

@@ -58,6 +58,11 @@ std::optional<bool> JsonView::boolean() const noexcept {
   return value == nullptr ? std::nullopt : value->boolean();
 }
 
+std::optional<std::int64_t> JsonView::integer() const noexcept {
+  const auto* value = node(value_.get());
+  return value == nullptr ? std::nullopt : value->integer();
+}
+
 std::optional<std::int64_t> JsonView::signed_integer() const noexcept {
   const auto* value = node(value_.get());
   return value == nullptr ? std::nullopt : value->signed_integer();
@@ -102,6 +107,16 @@ JsonView::key_at(const std::size_t index) const noexcept {
     return std::nullopt;
   }
   return members[index].key;
+}
+
+std::optional<JsonView> JsonView::value_at(const std::size_t index) const noexcept {
+  const auto* value = node(value_.get());
+  // No members unless the value is an object.
+  const auto members = value == nullptr ? detail::json::Object{} : value->members();
+  if (index >= members.size()) {
+    return std::nullopt;
+  }
+  return JsonView{std::shared_ptr<const void>{value_, &members[index].value}};
 }
 
 std::optional<JsonView> JsonView::find(const std::string_view name) const noexcept {

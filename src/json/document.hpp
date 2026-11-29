@@ -79,6 +79,9 @@ public:
 
   [[nodiscard]] std::optional<bool> boolean() const noexcept;
 
+  // Any whole number that fits std::int64_t, negative or non-negative.
+  [[nodiscard]] std::optional<std::int64_t> integer() const noexcept;
+
   // Only for kind() == JsonKind::signed_integer.
   [[nodiscard]] std::optional<std::int64_t> signed_integer() const noexcept;
 
