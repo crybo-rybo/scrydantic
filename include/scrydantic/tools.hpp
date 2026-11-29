@@ -292,7 +292,9 @@ decltype(auto) apply(const std::type_identity_t<Context>& context,
 /// object calls a const member function, no lvalue calls a `&&`-qualified one,
 /// and an explicit object parameter is initialized from the object, as Toolbox
 /// describes. A free or static member function ignores the object, so a wrapper
-/// can call every function of a class the same way. Otherwise this is
+/// can call every function of a class the same way. A call the object cannot
+/// make, or one on a private member, fails to compile with the reason that
+/// member_call_diagnostic<Function, Object>() gives. Otherwise this is
 /// apply(arguments).
 /// @tparam Function Reflection of the function.
 /// @tparam Context Leave defaulted, or void: this overload has no call context.

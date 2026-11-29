@@ -316,6 +316,103 @@ static_assert(scrydantic::arguments_diagnostic<^^rejected_functions>() ==
               "function");
 static_assert(!scrydantic::arguments_diagnostic<^^Till>().empty());
 
+// ---- Member call diagnostics -------------------------------------------------
+
+// Named rather than anonymous, which the reasons would show. Each class has one
+// tool that toolbox_diagnostic() holds to the rules member_call_diagnostic()
+// states.
+namespace calls {
+
+struct Lamp {
+  [[= scrydantic::tool{"Dim"}]] void dim() {}
+};
+
+class Hidden {
+  [[= scrydantic::tool{"Dim"}]] void dim() {}
+};
+
+struct Spent {
+  [[= scrydantic::tool{"Dim"}]] void dim() && {}
+};
+
+struct Moved {
+  [[= scrydantic::tool{"Dim"}]] void dim(this Moved&&) {}
+};
+
+struct Edited {
+  [[= scrydantic::tool{"Dim"}]] void dim(this Edited&) {}
+};
+
+class PrivateLamp : private Lamp {};
+struct Unrelated {};
+struct Incomplete;
+
+} // namespace calls
+
+namespace {
+
+// Whether toolbox_diagnostic<Toolbox>() and member_call_diagnostic<Function,
+// Toolbox>() both end in `reason`, from the one binding_problem.
+template <typename Toolbox, std::meta::info Function>
+consteval bool same_reason(const std::string_view reason) {
+  return scrydantic::toolbox_diagnostic<Toolbox>().ends_with(reason) &&
+         scrydantic::member_call_diagnostic<Function, Toolbox>().ends_with(reason);
+}
+
+} // namespace
+
+// A free or static member function is called with or without an object, and a
+// member function of a public base on the derived class.
+static_assert(scrydantic::member_call_diagnostic<^^ledger::label>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::add, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::total, const Till&>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::trial, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::add, NightTill>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^Till::scaled, const NightTill>().empty());
+
+// Parameters are arguments_diagnostic()'s; a function template is rejected as
+// it is there.
+static_assert(
+    scrydantic::member_call_diagnostic<^^rejected_functions::deref>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::same>() ==
+              scrydantic::arguments_diagnostic<^^rejected_functions::same>());
+
+// The rules, under the caller's name.
+static_assert(scrydantic::member_call_diagnostic<^^calls::Lamp::dim>() ==
+              "scrydantic::apply<^^calls::Lamp::dim>(): calls::Lamp::dim is a "
+              "non-static member function, so it needs an object of calls::Lamp");
+static_assert(scrydantic::member_call_diagnostic<^^calls::Lamp::dim, calls::Unrelated>(
+                  "routes::add") ==
+              "routes::add<^^calls::Lamp::dim>(): calls::Lamp::dim is a member "
+              "function of calls::Lamp, which cannot be called on an object of "
+              "calls::Unrelated");
+static_assert(
+    scrydantic::member_call_diagnostic<^^calls::Lamp::dim, calls::PrivateLamp>()
+        .ends_with("which cannot be called on an object of calls::PrivateLamp"));
+static_assert(
+    scrydantic::member_call_diagnostic<^^calls::Lamp::dim, const int&>() ==
+    "scrydantic::apply<^^calls::Lamp::dim>(): const int& is not a class type");
+static_assert(
+    scrydantic::member_call_diagnostic<^^calls::Lamp::dim, calls::Incomplete>() ==
+    "scrydantic::apply<^^calls::Lamp::dim>(): calls::Incomplete is an incomplete type");
+
+// A tool member is held to the same rules, with the same reasons.
+static_assert(same_reason<calls::Hidden, ^^calls::Hidden::dim>(
+    "calls::Hidden::dim is not a public member function"));
+static_assert(same_reason<calls::Spent, ^^calls::Spent::dim>(
+    "calls::Spent::dim is &&-qualified, so an lvalue object cannot call it"));
+static_assert(same_reason<const calls::Lamp, ^^calls::Lamp::dim>(
+    "calls::Lamp::dim is not a const member function, and the object is const"));
+static_assert(same_reason<calls::Moved, ^^calls::Moved::dim>(
+    "calls::Moved::dim takes its explicit object parameter by rvalue reference, so "
+    "an lvalue object cannot call it"));
+static_assert(same_reason<const calls::Edited, ^^calls::Edited::dim>(
+    "calls::Edited::dim takes its explicit object parameter by non-const reference, "
+    "and the object is const"));
+
 // ---- Annotated functions --------------------------------------------------------
 
 // A library's own annotations: one that carries text, as scrydantic::tool does,
