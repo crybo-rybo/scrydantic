@@ -377,6 +377,40 @@ template <typename Type>
 inline constexpr auto field_members_v =
     detail::object_field_members<std::remove_cvref_t<Type>>();
 
+/// The indexes into keys_v<Type>, fields_v<Type>, and field_members_v<Type> of
+/// the fields in declaration order.
+///
+/// `keys_v`, `fields_v`, and `field_members_v` list an object's fields in the
+/// lexical order of their JSON keys. A caller that prints help text, renders a
+/// form, or maps positional arguments in the order the C++ struct or function
+/// declared them iterates those arrays through this permutation:
+///
+/// ```cpp
+/// for (const std::size_t index : scrydantic::declaration_order_v<Request>) {
+///   const auto& field = scrydantic::fields_v<Request>[index];
+/// }
+/// ```
+///
+/// Each entry is a compile-time constant, so `template for` works as well:
+///
+/// ```cpp
+/// template for (constexpr std::size_t index :
+///               scrydantic::declaration_order_v<Request>) {
+///   constexpr std::meta::info member = scrydantic::field_members_v<Request>[index];
+/// }
+/// ```
+///
+/// A `scrydantic::flatten` member is replaced in place by its own fields in
+/// their declaration order, recursively. For a function's argument object
+/// (`arguments_t<^^fn>`), the order is the function's parameter order, or the
+/// aggregate's declaration order when the function takes a lone aggregate
+/// parameter. A type that is not an Encodable plain aggregate fails to compile
+/// with the reason, as for keys_v.
+/// @tparam Type Plain aggregate from the Encodable family.
+template <typename Type>
+inline constexpr auto declaration_order_v =
+    detail::object_declaration_order<std::remove_cvref_t<Type>>();
+
 /// The JSON names of a scoped enum's enumerators, in declaration order.
 ///
 /// Each is the string that encoding writes for the enumerator, that decoding

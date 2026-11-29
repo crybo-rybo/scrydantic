@@ -632,6 +632,8 @@ struct field_layout {
   std::size_t depth{};
   const char* key{};
   std::size_t key_size{};
+  // The field's position in declared_fields_of(type), before sorting by key.
+  std::size_t declared_index{};
   // Encoding omits the member while it is a disengaged optional, and decoding
   // reads its absence as disengaged.
   bool omit_null{};
@@ -647,7 +649,8 @@ struct field_layout {
 // on a flattened class governs its fields and one on the enclosing class does
 // not. A default member initializer gives a value to the member it is written
 // on, and so to every field under a flattened member: none of them is required.
-consteval field_layout field_of(const declared_field& field) {
+consteval field_layout field_of(const declared_field& field,
+                                const std::size_t declared_index) {
   const auto key = json_key_of(field.member);
   const bool omit = omits_null(std::meta::parent_of(field.member), field.member);
   const bool defaulted =
@@ -661,6 +664,7 @@ consteval field_layout field_of(const declared_field& field) {
       .depth = field.path.size(),
       .key = std::define_static_string(key),
       .key_size = key.size(),
+      .declared_index = declared_index,
       .omit_null = omit,
       .required = !omit && !defaulted,
   };
@@ -670,8 +674,9 @@ consteval field_layout field_of(const declared_field& field) {
 // canonical order objects are written in.
 consteval std::vector<field_layout> fields_of(const std::meta::info type) {
   std::vector<field_layout> fields{};
-  for (const auto& field : declared_fields_of(type)) {
-    fields.push_back(field_of(field));
+  const auto declared = declared_fields_of(type);
+  for (std::size_t position = 0; position < declared.size(); ++position) {
+    fields.push_back(field_of(declared[position], position));
   }
   std::ranges::sort(fields, {},
                     [](const field_layout& field) { return field.key_view(); });

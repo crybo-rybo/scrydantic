@@ -1,9 +1,10 @@
-// fields_v, field_members_v, enumerators_v, enumerator_named(), and
-// enumerator_name(): what the codec and the schema already hold about an
-// object's fields and an enum's enumerators, published for a program that
-// describes a type in a form of its own. The tests state each view for every
-// way a field gets its key, its required flag, and its schema, and prove that
-// a field's schema is the text its object's schema holds under the key.
+// fields_v, field_members_v, declaration_order_v, enumerators_v,
+// enumerator_named(), and enumerator_name(): what the codec and the schema
+// already hold about an object's fields and an enum's enumerators, published
+// for a program that describes a type in a form of its own. The tests state
+// each view for every way a field gets its key, its required flag, its
+// declaration order, and its schema, and prove that a field's schema is the
+// text its object's schema holds under the key.
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -147,6 +148,83 @@ using PlanArguments = scrydantic::arguments_t<^^plan>;
 inline std::int32_t ping() { return 1; }
 
 using PingArguments = scrydantic::arguments_t<^^ping>;
+
+// Declared out of alphabetical order, so declaration_order_v differs from keys_v.
+struct Pair {
+  int second;
+  int first;
+};
+
+// C++ identifiers are alphabetical, while JSON keys flip their order.
+struct RenamedPair {
+  [[= scrydantic::name{"zeta"}]] int alpha;
+  [[= scrydantic::name{"aardvark"}]] int beta;
+};
+
+// Nested flatten in the middle of a struct, alongside an empty flattened struct.
+struct Empty {};
+
+struct InnerFlat {
+  int zeta;
+  int alpha;
+};
+
+struct MiddleFlat {
+  int omega;
+  [[= scrydantic::flatten]] InnerFlat inner;
+  [[= scrydantic::flatten]] Empty empty;
+  int beta;
+};
+
+struct OuterFlat {
+  int last;
+  [[= scrydantic::flatten]] MiddleFlat middle;
+  int first;
+};
+
+// A function whose parameters are declared out of alphabetical order.
+inline std::string greet(std::string zebra, int apple) {
+  return zebra + ":" + std::to_string(apple);
+}
+
+using GreetArguments = scrydantic::arguments_t<^^greet>;
+
+// A function taking a lone aggregate parameter (with flattened members).
+inline int sum_outer(OuterFlat input) {
+  return input.last + input.middle.omega + input.middle.inner.zeta +
+         input.middle.inner.alpha + input.middle.beta + input.first;
+}
+
+using SumOuterArguments = scrydantic::arguments_t<^^sum_outer>;
+
+// Context and supplied parameter, omitted from the synthesized argument object.
+struct Session {
+  std::string user{};
+  std::string token{};
+};
+
+struct Token {
+  std::string value{};
+};
+
+} // namespace field_metadata
+
+template <>
+struct scrydantic::supplier<field_metadata::Token, field_metadata::Session> {
+  static field_metadata::Token supply(const field_metadata::Session& session) {
+    return {.value = session.token};
+  }
+};
+
+namespace field_metadata {
+
+inline std::string dispatch(const Session& session, std::string zebra, Token token,
+                            int middle, std::string alpha = "a") {
+  return session.user + ":" + zebra + ":" + token.value + ":" + std::to_string(middle) +
+         ":" + alpha;
+}
+
+using DispatchArguments = scrydantic::arguments_t<^^dispatch, Session>;
 
 // ---- Helpers -----------------------------------------------------------------
 
@@ -475,6 +553,131 @@ std::vector<std::string> identifiers_of_empty(const Type& row) {
   return empty;
 }
 
+// ---- declaration_order_v -----------------------------------------------------
+
+template <typename Type>
+constexpr std::vector<std::string_view> keys_in_declaration_order() {
+  std::vector<std::string_view> result{};
+  for (const std::size_t index : scrydantic::declaration_order_v<Type>) {
+    result.push_back(scrydantic::keys_v<Type>[index]);
+  }
+  return result;
+}
+
+template <typename Type>
+consteval std::vector<std::meta::info> members_in_declaration_order() {
+  std::vector<std::meta::info> result{};
+  template for (constexpr std::size_t index : scrydantic::declaration_order_v<Type>) {
+    result.push_back(scrydantic::field_members_v<Type>[index]);
+  }
+  return result;
+}
+
+template <typename Type> std::vector<std::string> header_in_declaration_order() {
+  std::vector<std::string> cells{};
+  template for (constexpr std::size_t index : scrydantic::declaration_order_v<Type>) {
+    constexpr std::meta::info member = scrydantic::field_members_v<Type>[index];
+    using Member = typename[:std::meta::type_of(member):];
+    constexpr int at = column_of(member);
+    cells.push_back(std::string{scrydantic::fields_v<Type>[index].key} + "@" +
+                    std::to_string(at) +
+                    (std::is_arithmetic_v<Member> ? " number" : " text"));
+  }
+  return cells;
+}
+
+// Pair: declaration order is second, first while keys_v stays first, second.
+static_assert(scrydantic::keys_v<Pair> ==
+              std::array<std::string_view, 2>{"first", "second"});
+static_assert(scrydantic::declaration_order_v<Pair> ==
+              std::array<std::size_t, 2>{1, 0});
+static_assert(keys_in_declaration_order<Pair>() ==
+              std::vector<std::string_view>{"second", "first"});
+static_assert(std::same_as<decltype(scrydantic::declaration_order_v<Pair>),
+                           const std::array<std::size_t, 2>>);
+
+// Const and reference qualifiers are stripped.
+static_assert(scrydantic::declaration_order_v<const Pair&> ==
+              scrydantic::declaration_order_v<Pair>);
+static_assert(scrydantic::declaration_order_v<const Row&> ==
+              scrydantic::declaration_order_v<Row>);
+
+// Renamed members (name and rename_all): keys_v sorts by JSON key while
+// declaration_order_v follows C++ declaration order (including non-involutions).
+static_assert(scrydantic::keys_v<RenamedPair> ==
+              std::array<std::string_view, 2>{"aardvark", "zeta"});
+static_assert(scrydantic::declaration_order_v<RenamedPair> ==
+              std::array<std::size_t, 2>{1, 0});
+static_assert(keys_in_declaration_order<RenamedPair>() ==
+              std::vector<std::string_view>{"zeta", "aardvark"});
+
+static_assert(scrydantic::declaration_order_v<Row> ==
+              std::array<std::size_t, 3>{1, 0, 2});
+static_assert(keys_in_declaration_order<Row>() ==
+              std::vector<std::string_view>{"title", "id", "weight"});
+
+static_assert(scrydantic::declaration_order_v<Patch> ==
+              std::array<std::size_t, 4>{3, 1, 0, 2});
+static_assert(keys_in_declaration_order<Patch>() ==
+              std::vector<std::string_view>{"title", "priority", "id", "revision"});
+
+static_assert(scrydantic::declaration_order_v<Event> ==
+              std::array<std::size_t, 3>{1, 2, 0});
+static_assert(keys_in_declaration_order<Event>() ==
+              std::vector<std::string_view>{"startsOn", "tagNames", "sky"});
+
+// Flattened members expand in place, recursively, in their own declaration order;
+// an empty flattened struct contributes nothing.
+static_assert(scrydantic::declaration_order_v<Listing> ==
+              std::array<std::size_t, 3>{2, 0, 1});
+static_assert(keys_in_declaration_order<Listing>() ==
+              std::vector<std::string_view>{"query", "cursor", "limit"});
+
+static_assert(scrydantic::keys_v<OuterFlat> ==
+              std::array<std::string_view, 6>{"alpha", "beta", "first", "last", "omega",
+                                              "zeta"});
+static_assert(scrydantic::declaration_order_v<OuterFlat> ==
+              std::array<std::size_t, 6>{3, 4, 5, 0, 1, 2});
+static_assert(keys_in_declaration_order<OuterFlat>() ==
+              std::vector<std::string_view>{"last", "omega", "zeta", "alpha", "beta",
+                                            "first"});
+static_assert(members_in_declaration_order<OuterFlat>() ==
+              std::vector<std::meta::info>{^^OuterFlat::last, ^^MiddleFlat::omega,
+                                           ^^InnerFlat::zeta, ^^InnerFlat::alpha,
+                                           ^^MiddleFlat::beta, ^^OuterFlat::first});
+
+// Functions: synthesized argument objects follow declared parameter order
+// (skipping context and supplied parameters), lone aggregate parameters follow
+// the aggregate's declaration order, and zero-parameter functions are empty.
+static_assert(scrydantic::keys_v<GreetArguments> ==
+              std::array<std::string_view, 2>{"apple", "zebra"});
+static_assert(scrydantic::declaration_order_v<GreetArguments> ==
+              std::array<std::size_t, 2>{1, 0});
+static_assert(keys_in_declaration_order<GreetArguments>() ==
+              std::vector<std::string_view>{"zebra", "apple"});
+
+static_assert(scrydantic::keys_v<DispatchArguments> ==
+              std::array<std::string_view, 3>{"alpha", "middle", "zebra"});
+static_assert(scrydantic::declaration_order_v<DispatchArguments> ==
+              std::array<std::size_t, 3>{2, 1, 0});
+static_assert(keys_in_declaration_order<DispatchArguments>() ==
+              std::vector<std::string_view>{"zebra", "middle", "alpha"});
+
+static_assert(scrydantic::declaration_order_v<SumOuterArguments> ==
+              scrydantic::declaration_order_v<OuterFlat>);
+static_assert(keys_in_declaration_order<SumOuterArguments>() ==
+              std::vector<std::string_view>{"last", "omega", "zeta", "alpha", "beta",
+                                            "first"});
+
+static_assert(scrydantic::declaration_order_v<PingArguments>.empty());
+
+// Empty structs produce an empty array that template for visits cleanly.
+static_assert(scrydantic::declaration_order_v<Empty>.empty());
+static_assert(scrydantic::declaration_order_v<std::monostate>.empty());
+static_assert(std::same_as<decltype(scrydantic::declaration_order_v<Empty>),
+                           const std::array<std::size_t, 0>>);
+static_assert(members_in_declaration_order<Empty>().empty());
+
 // ---- enumerators_v, enumerator_named(), and enumerator_name() ----------------
 
 // Identifiers, in declaration order.
@@ -624,6 +827,33 @@ TEST_CASE("field_members_v gives each field's member to a library's own code") {
         std::vector<std::string>{"title"});
   CHECK(identifiers_of_empty(Row{.title = "a", .identifier = 0, .weight = {}}) ==
         std::vector<std::string>{"identifier", "weight"});
+}
+
+TEST_CASE("declaration_order_v visits fields and members in declaration order") {
+  CHECK(header_in_declaration_order<Row>() ==
+        std::vector<std::string>{"title@2 text", "id@1 number", "weight@-1 text"});
+  CHECK(header_in_declaration_order<Listing>() ==
+        std::vector<std::string>{"query@-1 text", "cursor@-1 text", "limit@-1 number"});
+  CHECK(header_in_declaration_order<Empty>().empty());
+  CHECK(header_in_declaration_order<PingArguments>().empty());
+
+  // Runtime iteration over a function's argument object prints parameters in
+  // parameter order, even when keys_v sorts them alphabetically.
+  std::string usage{};
+  for (const std::size_t index : scrydantic::declaration_order_v<DispatchArguments>) {
+    const FieldDescriptor& field = scrydantic::fields_v<DispatchArguments>[index];
+    usage += field.required ? " <" : " [";
+    usage += field.key;
+    usage += field.required ? ">" : "]";
+  }
+  CHECK(usage == " <zebra> <middle> [alpha]");
+
+  const Session session{.user = "ada", .token = "tok"};
+  auto arguments =
+      scrydantic::decode<DispatchArguments>(R"({"zebra":"z","middle":42})");
+  REQUIRE(arguments);
+  CHECK(scrydantic::apply<^^dispatch, Session>(session, std::move(*arguments)) ==
+        "ada:z:tok:42:a");
 }
 
 TEST_CASE("enumerators_v lists the strings that the codec reads and writes") {
