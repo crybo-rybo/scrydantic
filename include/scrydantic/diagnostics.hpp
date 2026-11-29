@@ -134,4 +134,25 @@ arguments_diagnostic(const std::string_view api = "scrydantic::apply") {
   return detail::function_arguments_diagnostic<Function, Context>(api);
 }
 
+/// Why `Function` cannot be called on an `Object`, `const` for a const object,
+/// or without one when `Object` is void.
+///
+/// The text starts with the call, as tools_diagnostic() and
+/// arguments_diagnostic() write it, under the name of the wrapper's own entry
+/// point, and then names the function and the reason. The rules are the ones
+/// Toolbox and bind() apply to calling a member function on an object: access,
+/// cv- and ref-qualification, explicit object parameter initialization, and
+/// inheritance. Nothing is asked of the function's parameters, return type, or
+/// annotations; arguments_diagnostic() covers the parameters.
+/// @tparam Function Reflection of the function to call.
+/// @tparam Object Class of the object to call it on (`const` for a const
+/// object), or void for a call with no object.
+/// @param api Name of the function the user called.
+/// @return Empty when apply() can call it so, and otherwise the reason.
+template <std::meta::info Function, typename Object = void>
+[[nodiscard]] consteval std::string_view
+member_call_diagnostic(const std::string_view api = "scrydantic::apply") {
+  return detail::member_call_diagnostic<Function, Object>(api);
+}
+
 } // namespace scrydantic

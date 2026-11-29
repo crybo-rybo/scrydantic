@@ -316,6 +316,419 @@ static_assert(scrydantic::arguments_diagnostic<^^rejected_functions>() ==
               "function");
 static_assert(!scrydantic::arguments_diagnostic<^^Till>().empty());
 
+// ---- Member call diagnostics -------------------------------------------------
+
+namespace {
+
+// Index-based rather than string_view::find: under AddressSanitizer GCC 16 cannot
+// constant-fold find's null check on an interior pointer of a static string.
+[[nodiscard]] consteval bool mentions(const std::string_view text,
+                                      const std::string_view fragment) {
+  for (std::size_t start = 0; start + fragment.size() <= text.size(); ++start) {
+    bool matched = true;
+    for (std::size_t index = 0; index < fragment.size() && matched; ++index) {
+      matched = text[start + index] == fragment[index];
+    }
+    if (matched) {
+      return true;
+    }
+  }
+  return false;
+}
+
+[[nodiscard]] consteval bool starts_with_text(const std::string_view text,
+                                              const std::string_view prefix) {
+  if (text.size() < prefix.size()) {
+    return false;
+  }
+  for (std::size_t index = 0; index < prefix.size(); ++index) {
+    if (text[index] != prefix[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+[[nodiscard]] consteval std::size_t reason_offset(const std::string_view text) {
+  for (std::size_t index = 0; index + 2 <= text.size(); ++index) {
+    if (text[index] == ':' && text[index + 1] == ' ') {
+      return index + 2;
+    }
+  }
+  return text.size();
+}
+
+// Whether two diagnostics give the exact same reason after their ": " prefix.
+[[nodiscard]] consteval bool same_reason(const std::string_view left,
+                                         const std::string_view right) {
+  const std::size_t left_start = reason_offset(left);
+  const std::size_t right_start = reason_offset(right);
+  const std::size_t length = left.size() - left_start;
+  if (length == 0 || length != right.size() - right_start) {
+    return false;
+  }
+  for (std::size_t index = 0; index < length; ++index) {
+    if (left[left_start + index] != right[right_start + index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+[[nodiscard]] consteval std::meta::info member_named(const std::meta::info scope,
+                                                     const std::string_view name) {
+  for (const auto member :
+       std::meta::members_of(scope, std::meta::access_context::unchecked())) {
+    if (std::meta::is_function(member) && std::meta::has_identifier(member) &&
+        std::meta::identifier_of(member) == name) {
+      return member;
+    }
+  }
+  return {};
+}
+
+[[nodiscard]] consteval std::meta::info first_constructor(const std::meta::info scope) {
+  for (const auto member :
+       std::meta::members_of(scope, std::meta::access_context::unchecked())) {
+    if (std::meta::is_constructor(member)) {
+      return member;
+    }
+  }
+  return {};
+}
+
+[[nodiscard]] consteval std::meta::info first_destructor(const std::meta::info scope) {
+  for (const auto member :
+       std::meta::members_of(scope, std::meta::access_context::unchecked())) {
+    if (std::meta::is_destructor(member)) {
+      return member;
+    }
+  }
+  return {};
+}
+
+struct Incomplete;
+struct Unrelated {};
+class PrivateTill : private Till {};
+class ProtectedTill : protected Till {};
+
+class QualifiedTill {
+public:
+  void lval() & {}
+  void clval() const& {}
+  void rval() && {}
+  void crval() const&& {}
+  void bad_params(const int*, int&) const {}
+  [[= scrydantic::flatten]] void misplaced_annotation() const {}
+};
+
+class AccessBox {
+public:
+  static void pub_static() {}
+
+protected:
+  static void prot_static() {}
+  void prot_method() const {}
+
+private:
+  static void priv_static() {}
+  void priv_method() const {}
+};
+
+class AccessDerived : public AccessBox {};
+
+struct NonCopyable {
+  NonCopyable() = default;
+  NonCopyable(const NonCopyable&) = delete;
+  NonCopyable& operator=(const NonCopyable&) = delete;
+
+  void by_val(this NonCopyable) {}
+  void by_ref(this const NonCopyable&) {}
+};
+
+struct ExplicitCases {
+  void by_rval(this ExplicitCases&&) {}
+  void by_mut_ref(this ExplicitCases&) {}
+  void by_other(this Unrelated&) {}
+  void gone() = delete;
+};
+
+// One-tool toolboxes for verifying that member_call_diagnostic reports the exact
+// same binding reason as toolbox_diagnostic.
+class PrivateToolBox {
+private:
+  [[= scrydantic::tool{"Hidden"}]] void hidden() {}
+};
+
+class ProtectedToolBox {
+protected:
+  [[= scrydantic::tool{"Guarded"}]] void guarded() {}
+};
+
+class PrivateStaticToolBox {
+private:
+  [[= scrydantic::tool{"Secret static"}]] static void secret_static() {}
+};
+
+class DeletedToolBox {
+public:
+  [[= scrydantic::tool{"Deleted"}]] void gone() = delete;
+};
+
+class RvalueToolBox {
+public:
+  [[= scrydantic::tool{"Consume"}]] void consume() && {}
+};
+
+class MutableToolBox {
+public:
+  [[= scrydantic::tool{"Mutate"}]] void mutate() {}
+};
+
+class ExplicitRvalueToolBox {
+public:
+  [[= scrydantic::tool{"Take rvalue"}]] void take(this ExplicitRvalueToolBox&&) {}
+};
+
+class ExplicitMutableToolBox {
+public:
+  [[= scrydantic::tool{"Edit"}]] void edit(this ExplicitMutableToolBox&) {}
+};
+
+class NonCopyableToolBox {
+public:
+  NonCopyableToolBox() = default;
+  NonCopyableToolBox(const NonCopyableToolBox&) = delete;
+  NonCopyableToolBox& operator=(const NonCopyableToolBox&) = delete;
+
+  [[= scrydantic::tool{"Copy self"}]] void copy_self(this NonCopyableToolBox) {}
+};
+
+class UnrelatedExplicitToolBox {
+public:
+  [[= scrydantic::tool{"Wrong self"}]] void wrong_self(this Unrelated&) {}
+};
+
+} // namespace
+
+// Callable combinations yield an empty diagnostic.
+static_assert(scrydantic::member_call_diagnostic<^^ledger::label>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^ledger::label, Till>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^ledger::label, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::limit, Unrelated>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::add, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::add, Till&>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::total, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::total, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::total, const Till&>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::add, NightTill>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::total, NightTill>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^Till::total, const NightTill>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::scaled, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::scaled, const Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::scaled, NightTill>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^Till::scaled, const NightTill>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::raised, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::trial, Till>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^Till::trial, const Till>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^QualifiedTill::lval, QualifiedTill>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^QualifiedTill::clval, const QualifiedTill>()
+        .empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^NonCopyable::by_ref, const NonCopyable>()
+        .empty());
+static_assert(scrydantic::member_call_diagnostic<^^AccessBox::pub_static>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^AccessBox::pub_static, const AccessBox>()
+        .empty());
+
+// Parameters, return types, and annotations are outside member_call_diagnostic's
+// scope: arguments_diagnostic covers parameters.
+static_assert(
+    scrydantic::member_call_diagnostic<^^rejected_functions::deref>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^rejected_functions::unnamed>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::fill>().empty());
+static_assert(
+    scrydantic::member_call_diagnostic<^^rejected_functions::bounded>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^ledger::lease>().empty());
+static_assert(scrydantic::member_call_diagnostic<^^QualifiedTill::bad_params,
+                                                 const QualifiedTill>()
+                  .empty());
+static_assert(scrydantic::member_call_diagnostic<^^QualifiedTill::misplaced_annotation,
+                                                 const QualifiedTill>()
+                  .empty());
+
+// Text starts with the caller's api name and names the function.
+static_assert(
+    starts_with_text(scrydantic::member_call_diagnostic<^^Till::add, const Till>(),
+                     "scrydantic::apply<^^"));
+static_assert(starts_with_text(
+    scrydantic::member_call_diagnostic<^^Till::add, const Till>("routes::add"),
+    "routes::add<^^"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^Till::add, const Till>("routes::add"),
+             "Till::add is not a const member function"));
+
+// Non-function entities and function templates.
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::same>() ==
+              scrydantic::arguments_diagnostic<^^rejected_functions::same>());
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::same, Till>() ==
+              scrydantic::arguments_diagnostic<^^rejected_functions::same>());
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::limit>() ==
+              scrydantic::arguments_diagnostic<^^rejected_functions::limit>());
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions>() ==
+              scrydantic::arguments_diagnostic<^^rejected_functions>());
+static_assert(scrydantic::member_call_diagnostic<^^Till, Till>() ==
+              scrydantic::arguments_diagnostic<^^Till>());
+
+// Deleted functions, constructors, and destructors.
+static_assert(scrydantic::member_call_diagnostic<^^rejected_functions::gone>() ==
+              "scrydantic::apply<^^rejected_functions::gone>(): "
+              "rejected_functions::gone is deleted");
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^ExplicitCases::gone, ExplicitCases>(),
+             "is deleted"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^ExplicitCases::gone>(),
+                       "is deleted"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<first_constructor(^^Till), Till>(),
+             "is a constructor or destructor"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<first_destructor(^^Till), Till>(),
+             "is a constructor or destructor"));
+
+// Non-static member functions without an object (Object = void).
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::add>(),
+                       "is a non-static member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total>(),
+                       "is a non-static member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::scaled>(),
+                       "is a non-static member function"));
+
+// Private and protected members (static and non-static, with and without an object).
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<member_named(^^AccessBox, "priv_static")>(),
+    "is not a public member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<
+                           member_named(^^AccessBox, "priv_static"), AccessBox>(),
+                       "is not a public member function"));
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<member_named(^^AccessBox, "prot_static")>(),
+    "is not a public member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<
+                           member_named(^^AccessBox, "prot_static"), AccessBox>(),
+                       "is not a public member function"));
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<member_named(^^AccessBox, "priv_method")>(),
+    "is not a public member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<
+                           member_named(^^AccessBox, "priv_method"), AccessBox>(),
+                       "is not a public member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<
+                           member_named(^^AccessBox, "prot_method"), AccessBox>(),
+                       "is not a public member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<
+                           member_named(^^AccessBox, "prot_method"), AccessDerived>(),
+                       "is not a public member function"));
+
+// &&-qualified and non-const member functions.
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^QualifiedTill::rval, QualifiedTill>(),
+             "is &&-qualified"));
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<^^QualifiedTill::crval, const QualifiedTill>(),
+    "is &&-qualified"));
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<^^QualifiedTill::lval, const QualifiedTill>(),
+    "is not a const member function"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::add, const Till&>(),
+                       "is not a const member function"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^Till::add, const NightTill>(),
+             "is not a const member function"));
+
+// Explicit object parameters the object cannot initialize.
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<^^ExplicitCases::by_rval, ExplicitCases>(),
+    "explicit object parameter by rvalue reference"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^ExplicitCases::by_mut_ref,
+                                                          const ExplicitCases>(),
+                       "explicit object parameter by non-const reference"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^NonCopyable::by_val, NonCopyable>(),
+             "cannot be copy-initialized"));
+static_assert(mentions(
+    scrydantic::member_call_diagnostic<^^ExplicitCases::by_other, ExplicitCases>(),
+    "does not convert to"));
+
+// Unrelated classes and non-public bases.
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total, Unrelated>(),
+                       "cannot be called on an object of"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::scaled, Unrelated>(),
+                       "cannot be called on an object of"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total, PrivateTill>(),
+                       "cannot be called on an object of"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^Till::total, ProtectedTill>(),
+             "cannot be called on an object of"));
+
+// Non-class and incomplete Object types.
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total, int>(),
+                       "int is not a class type"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total, const int&>(),
+                       "const int& is not a class type"));
+static_assert(mentions(scrydantic::member_call_diagnostic<^^Till::total, Incomplete>(),
+                       "is an incomplete type"));
+static_assert(
+    mentions(scrydantic::member_call_diagnostic<^^Till::total, const Incomplete>(),
+             "is an incomplete type"));
+
+// Exact parity with toolbox_diagnostic: one shared binding_problem governs both.
+static_assert(same_reason(
+    scrydantic::toolbox_diagnostic<PrivateToolBox>(),
+    scrydantic::member_call_diagnostic<member_named(^^PrivateToolBox, "hidden"),
+                                       PrivateToolBox>()));
+static_assert(same_reason(
+    scrydantic::toolbox_diagnostic<ProtectedToolBox>(),
+    scrydantic::member_call_diagnostic<member_named(^^ProtectedToolBox, "guarded"),
+                                       ProtectedToolBox>()));
+static_assert(same_reason(scrydantic::toolbox_diagnostic<PrivateStaticToolBox>(),
+                          scrydantic::member_call_diagnostic<
+                              member_named(^^PrivateStaticToolBox, "secret_static"),
+                              PrivateStaticToolBox>()));
+static_assert(same_reason(
+    scrydantic::toolbox_diagnostic<DeletedToolBox>(),
+    scrydantic::member_call_diagnostic<^^DeletedToolBox::gone, DeletedToolBox>()));
+static_assert(same_reason(
+    scrydantic::toolbox_diagnostic<RvalueToolBox>(),
+    scrydantic::member_call_diagnostic<^^RvalueToolBox::consume, RvalueToolBox>()));
+static_assert(same_reason(scrydantic::toolbox_diagnostic<const MutableToolBox>(),
+                          scrydantic::member_call_diagnostic<^^MutableToolBox::mutate,
+                                                             const MutableToolBox>()));
+static_assert(same_reason(scrydantic::toolbox_diagnostic<ExplicitRvalueToolBox>(),
+                          scrydantic::member_call_diagnostic<
+                              ^^ExplicitRvalueToolBox::take, ExplicitRvalueToolBox>()));
+static_assert(
+    same_reason(scrydantic::toolbox_diagnostic<const ExplicitMutableToolBox>(),
+                scrydantic::member_call_diagnostic<^^ExplicitMutableToolBox::edit,
+                                                   const ExplicitMutableToolBox>()));
+static_assert(same_reason(scrydantic::toolbox_diagnostic<NonCopyableToolBox>(),
+                          scrydantic::member_call_diagnostic<
+                              ^^NonCopyableToolBox::copy_self, NonCopyableToolBox>()));
+static_assert(same_reason(
+    scrydantic::toolbox_diagnostic<UnrelatedExplicitToolBox>(),
+    scrydantic::member_call_diagnostic<^^UnrelatedExplicitToolBox::wrong_self,
+                                       UnrelatedExplicitToolBox>()));
+
 // ---- Annotated functions --------------------------------------------------------
 
 // A library's own annotations: one that carries text, as scrydantic::tool does,

@@ -1476,6 +1476,12 @@ steps that `bind` is made of are public for this, and none of them needs a
 - `arguments_diagnostic<^^fn>("mylib::add")` is the reason that a function's
   parameters cannot form an argument object, as text that starts with the name
   of your own function. It is empty when they can.
+- `member_call_diagnostic<^^fn, Object>("mylib::add")` is the reason that
+  `apply` cannot call a function on an `Object` (`const` for a const object),
+  or without one when `Object` is `void`: access, `const` and `&&`
+  qualification, explicit object parameters, and inheritance, under the name
+  of your own function. It is empty when `apply` can call it so, and says
+  nothing of the function's parameters, return type, or annotations.
 - `annotated_functions_of(^^scope, ^^annotation)` lists the functions of a
   namespace or a class that carry your own annotation, in declaration order.
 

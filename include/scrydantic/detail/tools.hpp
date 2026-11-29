@@ -637,32 +637,48 @@ consteval std::string uncallable_problem(const std::meta::info function) {
   return {};
 }
 
-// `toolbox` is the class a member tool is bound to, or the null reflection for a
-// function bound on its own.
+// Whether `object` is the class that declares `function`, or derives from it
+// publicly and unambiguously, so `object->function(...)` can call it.
+consteval bool object_has_member(const std::meta::info object,
+                                 const std::meta::info function) {
+  const auto owner = std::meta::parent_of(function);
+  return object == owner ||
+         std::meta::is_convertible_type(std::meta::add_pointer(object),
+                                        std::meta::add_pointer(owner));
+}
+
+// `toolbox` is the class a member function is called on, or the null reflection
+// when called without an object.
 consteval std::string binding_problem(const std::meta::info function,
                                       const std::meta::info toolbox,
                                       const bool const_toolbox) {
   if (auto reason = uncallable_problem(function); !reason.empty()) {
     return reason;
   }
+  if (std::meta::is_class_member(function) && !std::meta::is_public(function)) {
+    return "is not a public member function";
+  }
   const bool bound =
       std::meta::is_class_member(function) && !std::meta::is_static_member(function);
-  if (toolbox == std::meta::info{}) {
-    return bound ? "is a non-static member function; bind an object of " +
-                       display(std::meta::parent_of(function)) + " as a toolbox"
-                 : std::string{};
+  if (!bound) {
+    return {};
   }
-  if (!std::meta::is_public(function)) {
-    return "is not a public member function";
+  if (toolbox == std::meta::info{}) {
+    return "is a non-static member function; bind an object of " +
+           display(std::meta::parent_of(function)) + " as a toolbox";
+  }
+  if (!object_has_member(toolbox, function)) {
+    return "is a member function of " + display(std::meta::parent_of(function)) +
+           ", which cannot be called on an object of " + display(toolbox);
   }
   if (has_explicit_object(function)) {
     return explicit_object_problem(function, toolbox, const_toolbox);
   }
-  if (bound && std::meta::is_rvalue_reference_qualified(function)) {
+  if (std::meta::is_rvalue_reference_qualified(function)) {
     return "is &&-qualified, so the toolbox object the tools are bound to cannot "
            "call it";
   }
-  if (bound && const_toolbox && !std::meta::is_const(function)) {
+  if (const_toolbox && !std::meta::is_const(function)) {
     return "is not a const member function, and the toolbox is const";
   }
   return {};
@@ -979,6 +995,35 @@ consteval std::string function_problem(const std::meta::info entity,
   return reason.empty() ? std::string{} : entity_name(entity) + " " + reason;
 }
 
+// Why apply() cannot call `entity` on an object of `object_type`, or without
+// one when `object_type` is void, prefixed with the entity's name; empty when
+// it can. Nothing is asked of the function's parameters, return type, or
+// annotations.
+consteval std::string member_call_problem(const std::meta::info entity,
+                                          const std::meta::info object_type) {
+  if (std::meta::is_function_template(entity)) {
+    return display(entity) + " is a function template; a binding is of one function "
+                             "with one argument object";
+  }
+  if (!std::meta::is_function(entity)) {
+    return display(entity) + " is not a function";
+  }
+  std::meta::info object{};
+  bool const_object = false;
+  if (std::meta::dealias(object_type) != ^^void) {
+    object = plain_type(object_type);
+    if (!std::meta::is_class_type(object)) {
+      return display(object_type) + " is not a class type";
+    }
+    if (!is_complete_class(object)) {
+      return display(object_type) + " is an incomplete type";
+    }
+    const_object = std::meta::is_const_type(std::meta::remove_reference(object_type));
+  }
+  const auto reason = binding_problem(entity, object, const_object);
+  return reason.empty() ? std::string{} : entity_name(entity) + " " + reason;
+}
+
 // Why a function cannot be bound as a tool, prefixed with its name; empty when
 // it can. It must already carry a tool annotation.
 consteval std::string tool_function_problem(const std::meta::info function,
@@ -1166,6 +1211,15 @@ template <std::meta::info Function, typename Context>
 consteval std::string_view function_arguments_diagnostic(const std::string_view api) {
   const auto text =
       call_diagnostic(api, Function, function_problem(Function, ^^Context));
+  return text.empty() ? std::string_view{} : static_string(text);
+}
+
+// Why apply() cannot call `Function` on an `Object` (or without one when
+// `Object` is void), as a call through `api`.
+template <std::meta::info Function, typename Object>
+consteval std::string_view member_call_diagnostic(const std::string_view api) {
+  const auto text =
+      call_diagnostic(api, Function, member_call_problem(Function, ^^Object));
   return text.empty() ? std::string_view{} : static_string(text);
 }
 
