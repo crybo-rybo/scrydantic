@@ -1349,11 +1349,23 @@ result, see [For library authors](#for-library-authors).
 
 - `Json` holds JSON text in its `text` member. Making one does not parse it.
 - `JsonView::parse(text)` parses text into a read-only view, with `kind()`,
-  `find(key)`, `at(index)`, `key_at(index)`, `string()`, `number()`,
-  `boolean()`, and `to_json()`. Object keys are visited in sorted order. The
-  view holds its own copy of every key and string, so the text need not
-  outlive it. `depth()` is how deep the value nests; the parser and the encoder
-  accept at most `max_json_depth`.
+  `find(key)`, `at(index)`, `key_at(index)`, `value_at(index)`, `string()`,
+  `integer()`, `signed_integer()`, `unsigned_integer()`, `number()`,
+  `boolean()`, and `to_json()`. `integer()` reads any whole number that fits a
+  `std::int64_t`, negative or non-negative (`signed_integer()` reads only
+  negative whole numbers and `unsigned_integer()` reads non-negative ones).
+  Object keys and values are visited in sorted key order by `key_at(index)` and
+  `value_at(index)`. The view holds its own copy of every key and string, so
+  the text need not outlive it. `depth()` is how deep the value nests; the
+  parser and the encoder accept at most `max_json_depth`:
+
+  ```cpp
+  auto view = scrydantic::JsonView::parse(R"({"b":-2,"a":5})");
+  for (std::size_t i = 0; i < view->size(); ++i) {
+    auto key = *view->key_at(i);                // "a", then "b"
+    auto value = *view->value_at(i)->integer(); // 5, then -2
+  }
+  ```
 - `is_valid_json(text)` checks text without building a document.
 - `escape_json_string(text)` and `format_json_number(value)` spell a string or
   a number exactly as the encoder does, for JSON built by hand.

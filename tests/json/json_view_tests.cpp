@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <scrydantic/error.hpp>
 #include <scrydantic/json.hpp>
 #include <string>
@@ -50,12 +51,14 @@ TEST_CASE("the public JSON view exposes canonical scalar kinds") {
   CHECK(text->kind() == JsonKind::string);
   CHECK(text->string() == "hi");
   CHECK_FALSE(text->boolean());
+  CHECK_FALSE(text->integer());
   CHECK_FALSE(text->signed_integer());
   CHECK_FALSE(text->unsigned_integer());
   CHECK_FALSE(text->number());
   CHECK(text->size() == 0);
   CHECK_FALSE(text->at(0));
   CHECK_FALSE(text->key_at(0));
+  CHECK_FALSE(text->value_at(0));
 }
 
 TEST_CASE("the public JSON view reads every whole number as a double") {
@@ -70,6 +73,140 @@ TEST_CASE("the public JSON view reads every whole number as a double") {
   const auto unsigned_integer = document->find("unsigned");
   REQUIRE(unsigned_integer);
   CHECK(unsigned_integer->number() == 5.0);
+}
+
+TEST_CASE("the public JSON view reads any whole number that fits int64") {
+  const auto parse = [](const std::string_view text) {
+    const auto document = JsonView::parse(text);
+    REQUIRE(document);
+    return *document;
+  };
+
+  const auto zero = parse("0");
+  CHECK(zero.kind() == JsonKind::unsigned_integer);
+  CHECK(zero.integer() == std::int64_t{0});
+  CHECK(zero.unsigned_integer() == std::uint64_t{0});
+  CHECK_FALSE(zero.signed_integer());
+
+  const auto positive = parse("5");
+  CHECK(positive.kind() == JsonKind::unsigned_integer);
+  CHECK(positive.integer() == std::int64_t{5});
+  CHECK(positive.unsigned_integer() == std::uint64_t{5});
+  CHECK_FALSE(positive.signed_integer());
+
+  const auto negative = parse("-5");
+  CHECK(negative.kind() == JsonKind::signed_integer);
+  CHECK(negative.integer() == std::int64_t{-5});
+  CHECK(negative.signed_integer() == std::int64_t{-5});
+  CHECK_FALSE(negative.unsigned_integer());
+
+  const auto max_int64 = parse("9223372036854775807");
+  CHECK(max_int64.kind() == JsonKind::unsigned_integer);
+  CHECK(max_int64.integer() == std::numeric_limits<std::int64_t>::max());
+  CHECK(max_int64.unsigned_integer() ==
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
+  CHECK_FALSE(max_int64.signed_integer());
+
+  const auto min_int64 = parse("-9223372036854775808");
+  CHECK(min_int64.kind() == JsonKind::signed_integer);
+  CHECK(min_int64.integer() == std::numeric_limits<std::int64_t>::min());
+  CHECK(min_int64.signed_integer() == std::numeric_limits<std::int64_t>::min());
+  CHECK_FALSE(min_int64.unsigned_integer());
+}
+
+TEST_CASE("the public JSON view returns empty from integer() when out of range or not "
+          "a whole number") {
+  const auto parse = [](const std::string_view text) {
+    const auto document = JsonView::parse(text);
+    REQUIRE(document);
+    return *document;
+  };
+
+  const auto past_int64_max = parse("9223372036854775808");
+  CHECK(past_int64_max.kind() == JsonKind::unsigned_integer);
+  CHECK(past_int64_max.unsigned_integer() == std::uint64_t{9223372036854775808ULL});
+  CHECK_FALSE(past_int64_max.integer());
+  CHECK_FALSE(past_int64_max.signed_integer());
+
+  const auto max_uint64 = parse("18446744073709551615");
+  CHECK(max_uint64.kind() == JsonKind::unsigned_integer);
+  CHECK(max_uint64.unsigned_integer() == std::numeric_limits<std::uint64_t>::max());
+  CHECK_FALSE(max_uint64.integer());
+  CHECK_FALSE(max_uint64.signed_integer());
+
+  for (const std::string_view text :
+       {"1.5", "1.0", "-0", R"("5")", "true", "null", "[]", "{}"}) {
+    CAPTURE(text);
+    const auto view = parse(text);
+    CHECK_FALSE(view.integer());
+    CHECK_FALSE(view.signed_integer());
+    CHECK_FALSE(view.unsigned_integer());
+  }
+
+  CHECK_FALSE(JsonView{}.integer());
+}
+
+TEST_CASE("the public JSON view visits object keys and values in lexicographic order") {
+  const auto document = JsonView::parse(
+      R"({"z":{"inner":[1,2]},"a":1,"b":true,"a":"last","m":[null,-3]})");
+
+  REQUIRE(document);
+  REQUIRE(document->kind() == JsonKind::object);
+  REQUIRE(document->size() == 4);
+  CHECK(document->key_at(0) == "a");
+  CHECK(document->key_at(1) == "b");
+  CHECK(document->key_at(2) == "m");
+  CHECK(document->key_at(3) == "z");
+  CHECK_FALSE(document->key_at(4));
+  CHECK_FALSE(document->value_at(4));
+  CHECK_FALSE(document->value_at(std::size_t{1} << 40U));
+
+  for (std::size_t index = 0; index < document->size(); ++index) {
+    CAPTURE(index);
+    const auto key = document->key_at(index);
+    const auto by_index = document->value_at(index);
+    REQUIRE(key);
+    REQUIRE(by_index);
+    const auto by_name = document->find(*key);
+    REQUIRE(by_name);
+    CHECK(by_index->kind() == by_name->kind());
+    CHECK(by_index->to_json().text == by_name->to_json().text);
+  }
+  // Duplicate key kept the last occurrence.
+  CHECK(document->value_at(0)->string() == "last");
+  CHECK(document->value_at(1)->boolean() == true);
+  CHECK(document->value_at(2)->at(1)->integer() == std::int64_t{-3});
+  CHECK(document->value_at(3)->find("inner")->at(0)->integer() == std::int64_t{1});
+}
+
+TEST_CASE(
+    "the public JSON view value_at() returns empty for empty objects and non-objects") {
+  for (const std::string_view text :
+       {"{}", "[1,2]", R"("text")", "42", "-7", "1.5", "true", "null"}) {
+    CAPTURE(text);
+    const auto document = JsonView::parse(text);
+    REQUIRE(document);
+    CHECK_FALSE(document->value_at(0));
+  }
+  CHECK_FALSE(JsonView{}.value_at(0));
+}
+
+TEST_CASE("a child view from value_at() outlives its parent view") {
+  auto document = JsonView::parse(R"({"b":[10,20],"a":{"nested":"kept"}})");
+  REQUIRE(document);
+  const auto first = document->value_at(0);
+  const auto second = document->value_at(1);
+  REQUIRE(first);
+  REQUIRE(second);
+
+  document = std::unexpected(scrydantic::Error{});
+
+  CHECK(first->kind() == JsonKind::object);
+  CHECK(first->key_at(0) == "nested");
+  CHECK(first->value_at(0)->string() == "kept");
+  CHECK(second->kind() == JsonKind::array);
+  CHECK(second->at(0)->integer() == std::int64_t{10});
+  CHECK(second->at(1)->integer() == std::int64_t{20});
 }
 
 TEST_CASE("the public JSON view visits object keys in lexicographic order") {
@@ -142,6 +279,7 @@ TEST_CASE("an empty public JSON view is safely inspectable") {
 
   CHECK(view.kind() == JsonKind::null);
   CHECK_FALSE(view.boolean());
+  CHECK_FALSE(view.integer());
   CHECK_FALSE(view.signed_integer());
   CHECK_FALSE(view.unsigned_integer());
   CHECK_FALSE(view.number());
@@ -149,6 +287,7 @@ TEST_CASE("an empty public JSON view is safely inspectable") {
   CHECK(view.size() == 0);
   CHECK_FALSE(view.at(0));
   CHECK_FALSE(view.key_at(0));
+  CHECK_FALSE(view.value_at(0));
   CHECK_FALSE(view.find("anything"));
   CHECK(view.depth() == 0);
 }

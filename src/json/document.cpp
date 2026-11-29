@@ -990,6 +990,21 @@ std::optional<bool> Value::boolean() const noexcept {
   return payload_.boolean;
 }
 
+std::optional<std::int64_t> Value::integer() const noexcept {
+  switch (kind()) {
+  case JsonKind::signed_integer:
+    return payload_.signed_integer;
+  case JsonKind::unsigned_integer:
+    if (payload_.unsigned_integer <=
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+      return static_cast<std::int64_t>(payload_.unsigned_integer);
+    }
+    return std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
 std::optional<std::int64_t> Value::signed_integer() const noexcept {
   if (kind() != JsonKind::signed_integer) {
     return std::nullopt;

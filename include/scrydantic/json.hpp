@@ -100,6 +100,17 @@ public:
   /// @return The boolean, or empty when the value is not a boolean.
   [[nodiscard]] std::optional<bool> boolean() const noexcept;
 
+  /// Reads any whole number that fits a signed 64-bit integer, negative or
+  /// non-negative.
+  ///
+  /// Unlike signed_integer(), which reads only negative whole numbers, this reads
+  /// non-negative whole numbers up to std::numeric_limits<std::int64_t>::max() as
+  /// well. Numbers outside that range and numbers with kind() == JsonKind::number
+  /// (including fractions, exponents, and `-0`) return empty.
+  /// @return The value, or empty when the value is not a whole number that fits
+  /// std::int64_t.
+  [[nodiscard]] std::optional<std::int64_t> integer() const noexcept;
+
   /// Reads a signed whole number.
   /// @return The value, or empty unless kind() is JsonKind::signed_integer.
   [[nodiscard]] std::optional<std::int64_t> signed_integer() const noexcept;
@@ -133,6 +144,12 @@ public:
   /// an object or the index is out of range.
   [[nodiscard]] std::optional<std::string_view>
   key_at(std::size_t index) const noexcept;
+
+  /// Reads one object member's value in lexicographic key order, matching key_at().
+  /// @param index Zero-based member index.
+  /// @return The member view, or empty when the value is not an object or the index is
+  /// out of range.
+  [[nodiscard]] std::optional<JsonView> value_at(std::size_t index) const noexcept;
 
   /// Looks up one object member by name.
   /// @param name Member name.
