@@ -140,7 +140,10 @@ target_link_libraries(
 )
 set(
   SCRYDANTIC_JSON_PUBLIC_HEADERS
+  include/scrydantic/detail/json_compact.hpp
+  include/scrydantic/detail/json_number.hpp
   include/scrydantic/detail/json_text.hpp
+  include/scrydantic/detail/json_utf.hpp
   include/scrydantic/error.hpp
   include/scrydantic/json.hpp
   include/scrydantic/version.hpp
@@ -177,7 +180,6 @@ set(
   include/scrydantic/detail/defaults.hpp
   include/scrydantic/detail/encode.hpp
   include/scrydantic/detail/failure.hpp
-  include/scrydantic/detail/json_number.hpp
   include/scrydantic/detail/json_string.hpp
   include/scrydantic/detail/keywords.hpp
   include/scrydantic/detail/meta.hpp

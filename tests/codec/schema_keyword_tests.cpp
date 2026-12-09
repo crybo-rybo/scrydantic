@@ -398,7 +398,7 @@ static_assert(
 
 // ---- Reading a keyword's value -------------------------------------------------
 
-using scrydantic::detail::compact_json;
+using scrydantic::compact_json;
 
 // What compact_json() makes of text that is one JSON value.
 constexpr bool compacts_to(const std::string_view text,

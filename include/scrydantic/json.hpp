@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <scrydantic/detail/json_compact.hpp>
 #include <scrydantic/error.hpp>
 #include <string>
 #include <string_view>
@@ -20,8 +21,9 @@ class json_node;
 /// operation validates the JSON and reports its own documented error. Use
 /// JsonView to read one, JsonView::source() for its original slice,
 /// JsonView::to_json() for its canonical form, is_valid_json() to check one
-/// without parsing it into a document, and escape_json_string() and
-/// format_json_number() for hand-built JSON.
+/// without parsing it into a document, compact_json() to drop whitespace
+/// between tokens while keeping keys, escapes, and number spellings as written,
+/// and escape_json_string() and format_json_number() for hand-built JSON.
 struct Json {
   /// UTF-8 JSON text.
   std::string text{};
@@ -238,5 +240,14 @@ private:
 /// @param text Text to check.
 /// @return Whether JsonView::parse() would accept the text.
 [[nodiscard]] bool is_valid_json(std::string_view text) noexcept;
+
+/// The JSON text without the white space between its tokens. Key order,
+/// duplicate members, string escapes and number spellings stay as written.
+/// @param text JSON text to compact.
+/// @return Nothing when `text` is not exactly one JSON value.
+[[nodiscard]] constexpr std::optional<std::string>
+compact_json(const std::string_view text) {
+  return detail::compact_json(text, max_json_depth);
+}
 
 } // namespace scrydantic
