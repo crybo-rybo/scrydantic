@@ -72,6 +72,10 @@ TEST_CASE("signed integers decode exactly to their bounds") {
   CHECK(decoded<std::int16_t>("32767") == std::int16_t{32767});
   CHECK(rejection<std::int16_t>("-32769") == "$ is outside the integer range");
   CHECK(rejection<std::int16_t>("32768") == "$ is outside the integer range");
+  const auto int16_over = scrydantic::decode<std::int16_t>("32768");
+  REQUIRE_FALSE(int16_over);
+  REQUIRE(int16_over.error().issues.size() == 1);
+  CHECK(int16_over.error().issues[0].kind == scrydantic::IssueKind::out_of_range);
 
   CHECK(decoded<std::int32_t>("-2147483648") ==
         std::numeric_limits<std::int32_t>::min());
@@ -106,6 +110,10 @@ TEST_CASE("unsigned integers decode exactly to their bounds and reject a sign") 
   CHECK(decoded<std::uint16_t>("65535") == std::uint16_t{65535});
   CHECK(rejection<std::uint16_t>("65536") == "$ is outside the integer range");
   CHECK(rejection<std::uint16_t>("-1") == "$ is outside the integer range");
+  const auto uint16_over = scrydantic::decode<std::uint16_t>("65536");
+  REQUIRE_FALSE(uint16_over);
+  REQUIRE(uint16_over.error().issues.size() == 1);
+  CHECK(uint16_over.error().issues[0].kind == scrydantic::IssueKind::out_of_range);
 
   CHECK(decoded<std::uint64_t>("18446744073709551615") ==
         std::numeric_limits<std::uint64_t>::max());

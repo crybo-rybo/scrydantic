@@ -346,10 +346,8 @@ TEST_CASE("a namespace binds its tools in declaration order") {
   CHECK(tools[0].description == "Move one tile east");
   CHECK(tools[0].input_schema.text == scrydantic::input_schema_v<Position>);
   CHECK(tools[1].input_schema.text ==
-        R"({"additionalProperties":false,"properties":{"left":{"maximum":2147483647,)"
-        R"("minimum":-2147483648,"type":"integer"},"right":{"maximum":2147483647,)"
-        R"("minimum":-2147483648,"type":"integer"}},"required":["left","right"],)"
-        R"("type":"object"})");
+        R"({"additionalProperties":false,"properties":{"left":{"type":"integer"},)"
+        R"("right":{"type":"integer"}},"required":["left","right"],"type":"object"})");
   CHECK(
       tools[2].input_schema.text ==
       R"({"additionalProperties":false,"properties":{},"required":[],"type":"object"})");
@@ -819,7 +817,7 @@ TEST_CASE("a tool's validators reject arguments without telling the model the "
   CHECK(tools[0].input_schema.text ==
         R"({"additionalProperties":false,"properties":{)"
         R"("city":{"default":"","type":"string"},)"
-        R"("guests":{"default":0,"maximum":2147483647,"minimum":1,"type":"integer"}},)"
+        R"("guests":{"default":0,"minimum":1,"type":"integer"}},)"
         R"("required":[],"type":"object"})");
 
   const auto booked = tools[0].invoke(json(R"({"city":"Oslo","guests":2})"));

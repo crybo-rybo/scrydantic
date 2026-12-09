@@ -305,8 +305,7 @@ static_assert(fields_are<Row>({
     {.key = "id",
      .description = "",
      .required = false,
-     .schema =
-         R"({"default":0,"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"})"},
+     .schema = R"({"default":0,"type":"integer"})"},
     {.key = "title",
      .description = "",
      .required = true,
@@ -328,13 +327,11 @@ static_assert(fields_are<Patch>({
     {.key = "priority",
      .description = "",
      .required = true,
-     .schema =
-         R"({"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"null"}]})"},
+     .schema = R"({"anyOf":[{"type":"integer"},{"type":"null"}]})"},
     {.key = "revision",
      .description = "",
      .required = false,
-     .schema =
-         R"({"default":1,"maximum":2147483647,"minimum":-2147483648,"type":"integer"})"},
+     .schema = R"({"default":1,"type":"integer"})"},
     {.key = "title",
      .description = "",
      .required = false,
@@ -385,8 +382,7 @@ static_assert(fields_are<Listing>({
     {.key = "limit",
      .description = "",
      .required = false,
-     .schema =
-         R"({"default":50,"maximum":2147483647,"minimum":-2147483648,"type":"integer"})"},
+     .schema = R"({"default":50,"type":"integer"})"},
     {.key = "query",
      .description = "",
      .required = true,
@@ -449,8 +445,7 @@ static_assert(fields_are<const Page&>({
     {.key = "limit",
      .description = "",
      .required = false,
-     .schema =
-         R"({"default":50,"maximum":2147483647,"minimum":-2147483648,"type":"integer"})"},
+     .schema = R"({"default":50,"type":"integer"})"},
 }));
 
 // The list is an array of the type the header names, one field for each key.

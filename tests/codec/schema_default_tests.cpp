@@ -227,19 +227,16 @@ struct Placed {
 };
 
 static_assert(property(scrydantic::schema_v<Placed>, "count") ==
-              R"({"default":5,"description":"How many","maximum":2147483647,)"
-              R"("minimum":0,"type":"integer"})");
+              R"({"default":5,"description":"How many","minimum":0,"type":"integer"})");
 static_assert(
     property(scrydantic::schema_v<Placed>, "at") ==
     R"({"additionalProperties":false,"default":{"x":1,"y":-2},"description":"Where",)"
-    R"("properties":{"x":{"default":1,"maximum":2147483647,"minimum":-2147483648,)"
-    R"("type":"integer"},"y":{"default":-2,"maximum":2147483647,)"
-    R"("minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"})");
+    R"("properties":{"x":{"default":1,"type":"integer"},"y":{"default":-2,)"
+    R"("type":"integer"}},"required":[],"type":"object"})");
 // An optional's default is the member's, which may be null, so it stands beside
 // the "anyOf" and not with the engaged value's schema, which admits no null.
 static_assert(property(scrydantic::schema_v<Placed>, "limit") ==
-              R"({"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"},{"type":"null"}],"default":null,)"
+              R"({"anyOf":[{"type":"integer"},{"type":"null"}],"default":null,)"
               R"("description":"If any"})");
 
 // ---- An enumerator under another name ------------------------------------------
@@ -265,12 +262,12 @@ struct Tree {
 };
 
 // A recursive root: a default stands beside "$ref" as it does beside "anyOf".
-static_assert(scrydantic::schema_v<Tree> ==
-              R"({"additionalProperties":false,"properties":{)"
-              R"("children":{"default":[],"items":{"$ref":"#"},"type":"array"},)"
-              R"("parent":{"anyOf":[{"$ref":"#"},{"type":"null"}],"default":null},)"
-              R"("value":{"default":1,"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"}},"required":[],"type":"object"})");
+static_assert(
+    scrydantic::schema_v<Tree> ==
+    R"({"additionalProperties":false,"properties":{)"
+    R"("children":{"default":[],"items":{"$ref":"#"},"type":"array"},)"
+    R"("parent":{"anyOf":[{"$ref":"#"},{"type":"null"}],"default":null},)"
+    R"("value":{"default":1,"type":"integer"}},"required":[],"type":"object"})");
 
 struct Grove {
   Tree oak{};
@@ -284,8 +281,7 @@ static_assert(
     R"({"$defs":{"anonymous.Tree":{"additionalProperties":false,"properties":{)"
     R"("children":{"default":[],"items":{"$ref":"#/$defs/anonymous.Tree"},"type":"array"},)"
     R"("parent":{"anyOf":[{"$ref":"#/$defs/anonymous.Tree"},{"type":"null"}],"default":null},)"
-    R"("value":{"default":1,"maximum":2147483647,"minimum":-2147483648,)"
-    R"("type":"integer"}},"required":[],"type":"object"}},)"
+    R"("value":{"default":1,"type":"integer"}},"required":[],"type":"object"}},)"
     R"("additionalProperties":false,"properties":{)"
     R"("oak":{"$ref":"#/$defs/anonymous.Tree",)"
     R"("default":{"children":[],"parent":null,"value":1}},)"
@@ -305,17 +301,14 @@ struct[[= scrydantic::skip_null]] Sparse {
   [[= scrydantic::emit_null]] std::optional<std::int32_t> nullable{};
 };
 
-static_assert(scrydantic::schema_v<Sparse> ==
-              R"({"additionalProperties":false,"properties":{)"
-              R"("initialized":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"},{"type":"null"}]},)"
-              R"("kept":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"},{"type":"null"}]},)"
-              R"("nullable":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"},{"type":"null"}],"default":null},)"
-              R"("plain":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-              R"("type":"integer"},{"type":"null"}]}},)"
-              R"("required":["kept"],"type":"object"})");
+static_assert(
+    scrydantic::schema_v<Sparse> ==
+    R"({"additionalProperties":false,"properties":{)"
+    R"("initialized":{"anyOf":[{"type":"integer"},{"type":"null"}]},)"
+    R"("kept":{"anyOf":[{"type":"integer"},{"type":"null"}]},)"
+    R"("nullable":{"anyOf":[{"type":"integer"},{"type":"null"}],"default":null},)"
+    R"("plain":{"anyOf":[{"type":"integer"},{"type":"null"}]}},)"
+    R"("required":["kept"],"type":"object"})");
 
 // A number is left out where the schema could not be sure of spelling it as
 // encode() does: a float that is not exactly a decimal of six digits or fewer,
@@ -374,15 +367,14 @@ struct Session {
   Point origin{};
 };
 
-static_assert(
-    scrydantic::schema_v<Session> ==
-    R"({"additionalProperties":false,"properties":{"id":{"type":"string"},)"
-    R"("origin":{"additionalProperties":false,"properties":{)"
-    R"("x":{"default":1,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},)"
-    R"("y":{"default":-2,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},)"
-    R"("required":[],"type":"object"},)"
-    R"("retries":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},)"
-    R"("required":[],"type":"object"})");
+static_assert(scrydantic::schema_v<Session> ==
+              R"({"additionalProperties":false,"properties":{"id":{"type":"string"},)"
+              R"("origin":{"additionalProperties":false,"properties":{)"
+              R"("x":{"default":1,"type":"integer"},)"
+              R"("y":{"default":-2,"type":"integer"}},)"
+              R"("required":[],"type":"object"},)"
+              R"("retries":{"type":"integer"}},)"
+              R"("required":[],"type":"object"})");
 
 // The class is built as decoding builds it, by value-initialization, so a member
 // that `{}` cannot initialize, as std::indirect's explicit default constructor

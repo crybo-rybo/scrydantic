@@ -183,8 +183,7 @@ TEST_CASE("an output schema is of the value a function returns, alone or in a Re
   SECTION("a value") {
     CHECK(tools[0].name == "count");
     CHECK(output_of(tools[0]) == scrydantic::schema_v<std::int32_t>);
-    CHECK(output_of(tools[0]) ==
-          R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"})");
+    CHECK(output_of(tools[0]) == R"({"type":"integer"})");
   }
   SECTION("a Result of a value") {
     CHECK(tools[1].name == "look_up");
@@ -353,9 +352,7 @@ TEST_CASE("a tool built by hand may leave its output schema empty or supply one"
 
   const auto set = scrydantic::ToolSet<>::make(std::move(tools));
   REQUIRE(set);
-  CHECK(output_of(*set->find("open_ticket")) ==
-        R"({"maximum":9223372036854775807,"minimum":-9223372036854775808,)"
-        R"("type":"integer"})");
+  CHECK(output_of(*set->find("open_ticket")) == R"({"type":"integer"})");
   CHECK_FALSE(set->find("peek_ticket")->output_schema.has_value());
 
   const auto opened = set->invoke("open_ticket", arguments(R"({"title":"Fix"})"));

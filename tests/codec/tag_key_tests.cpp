@@ -438,7 +438,7 @@ constexpr std::string_view url_schema =
 constexpr std::string_view pod_schema =
     R"({"additionalProperties":false,"properties":{"kind":{"enum":["Pod"],"type":"string"},"name":{"type":"string"},"type":{"type":"string"}},"required":["kind","name","type"],"type":"object"})";
 constexpr std::string_view job_schema =
-    R"({"additionalProperties":false,"properties":{"attempts":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"kind":{"enum":["Job"],"type":"string"}},"required":["kind"],"type":"object"})";
+    R"({"additionalProperties":false,"properties":{"attempts":{"default":0,"type":"integer"},"kind":{"enum":["Job"],"type":"string"}},"required":["kind"],"type":"object"})";
 
 // ---- The key -----------------------------------------------------------------
 
@@ -583,9 +583,7 @@ TEST_CASE("the tagged group of a variant told apart by kind follows the same rul
         Lines{"wrong_type $ must be null, a string, or an object"});
 
   // A variant's only aggregate that carries a tag is read by it too.
-  CHECK(scrydantic::schema_v<Reply> ==
-        any_of(R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"})",
-               form_schema));
+  CHECK(scrydantic::schema_v<Reply> == any_of(R"({"type":"integer"})", form_schema));
   CHECK(decoded<Reply>(R"({"message":"hi"})").index() == 1);
   CHECK(encoded(Reply{FormRequest{.message = "hi"}}) ==
         R"({"message":"hi","mode":"form"})");
@@ -645,7 +643,7 @@ TEST_CASE(
   using tag_keys::Node;
   CHECK(
       scrydantic::schema_v<Node> ==
-      R"({"$defs":{"tag_keys.Group":{"additionalProperties":false,"properties":{"children":{"items":{"anyOf":[{"additionalProperties":false,"properties":{"node":{"enum":["leaf"],"type":"string"},"value":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"},{"$ref":"#/$defs/tag_keys.Group"}]},"type":"array"},"node":{"enum":["group"],"type":"string"}},"required":["children","node"],"type":"object"}},"anyOf":[{"additionalProperties":false,"properties":{"node":{"enum":["leaf"],"type":"string"},"value":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"},{"$ref":"#/$defs/tag_keys.Group"}]})");
+      R"({"$defs":{"tag_keys.Group":{"additionalProperties":false,"properties":{"children":{"items":{"anyOf":[{"additionalProperties":false,"properties":{"node":{"enum":["leaf"],"type":"string"},"value":{"default":0,"type":"integer"}},"required":[],"type":"object"},{"$ref":"#/$defs/tag_keys.Group"}]},"type":"array"},"node":{"enum":["group"],"type":"string"}},"required":["children","node"],"type":"object"}},"anyOf":[{"additionalProperties":false,"properties":{"node":{"enum":["leaf"],"type":"string"},"value":{"default":0,"type":"integer"}},"required":[],"type":"object"},{"$ref":"#/$defs/tag_keys.Group"}]})");
   const Node tree{Group{.children = {Leaf{.value = 1}, Group{.children = {Leaf{}}}}}};
   const std::string_view text =
       R"({"children":[{"node":"leaf","value":1},{"children":[{"node":"leaf","value":0}],"node":"group"}],"node":"group"})";

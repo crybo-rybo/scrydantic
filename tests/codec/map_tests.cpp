@@ -225,7 +225,7 @@ static_assert(!scrydantic::SupportedValue<std::map<std::string, std::string_view
 
 static_assert(
     scrydantic::schema_v<Scores> ==
-    R"({"additionalProperties":false,"properties":{"by_player":{"additionalProperties":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"type":"object"}},"required":["by_player"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"by_player":{"additionalProperties":{"type":"integer"},"type":"object"}},"required":["by_player"],"type":"object"})");
 
 static_assert(scrydantic::schema_v<std::map<std::string, bool>> ==
               R"({"additionalProperties":{"type":"boolean"},"type":"object"})");
@@ -242,12 +242,12 @@ static_assert(scrydantic::schema_v<Folded> == scrydantic::schema_v<Hashed>);
 static_assert(
     scrydantic::schema_v<Places> ==
     R"({"additionalProperties":false,"properties":{)"
-    R"("counts":{"additionalProperties":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"type":"object"},)"
+    R"("counts":{"additionalProperties":{"type":"integer"},"type":"object"},)"
     R"("flags":{"anyOf":[{"additionalProperties":{"type":"boolean"},"type":"object"},{"type":"null"}]},)"
-    R"("players":{"additionalProperties":{"additionalProperties":false,"properties":{"team":{"type":"string"},"wins":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["team"],"type":"object"},"description":"Players by name","type":"object"},)"
+    R"("players":{"additionalProperties":{"additionalProperties":false,"properties":{"team":{"type":"string"},"wins":{"default":0,"type":"integer"}},"required":["team"],"type":"object"},"description":"Players by name","type":"object"},)"
     R"("readings":{"additionalProperties":{"anyOf":[{"type":"number"},{"type":"null"}]},"type":"object"},)"
     R"("rows":{"items":{"additionalProperties":{"type":"string"},"type":"object"},"type":"array"},)"
-    R"("series":{"additionalProperties":{"items":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"type":"array"},"type":"object"})"
+    R"("series":{"additionalProperties":{"items":{"type":"integer"},"type":"array"},"type":"object"})"
     R"(},"required":["flags","players","readings","rows","series"],"type":"object"})");
 
 static_assert(
@@ -257,16 +257,16 @@ static_assert(
 // A recursive root refers to itself through the map, as it does through a vector.
 static_assert(
     scrydantic::schema_v<maps::Folder> ==
-    R"({"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#"},"type":"object"},"size":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["children"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#"},"type":"object"},"size":{"type":"integer"}},"required":["children"],"type":"object"})");
 
 // Below a root that is not recursive, the same type is a definition.
 static_assert(
     scrydantic::schema_v<maps::Drive> ==
-    R"({"$defs":{"maps.Folder":{"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"},"size":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["children"],"type":"object"}},"additionalProperties":false,"properties":{"label":{"type":"string"},"root":{"$ref":"#/$defs/maps.Folder"}},"required":["label","root"],"type":"object"})");
+    R"({"$defs":{"maps.Folder":{"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"},"size":{"type":"integer"}},"required":["children"],"type":"object"}},"additionalProperties":false,"properties":{"label":{"type":"string"},"root":{"$ref":"#/$defs/maps.Folder"}},"required":["label","root"],"type":"object"})");
 
 static_assert(
     scrydantic::schema_v<std::map<std::string, maps::Folder>> ==
-    R"({"$defs":{"maps.Folder":{"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"},"size":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["children"],"type":"object"}},"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"})");
+    R"({"$defs":{"maps.Folder":{"additionalProperties":false,"properties":{"children":{"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"},"size":{"type":"integer"}},"required":["children"],"type":"object"}},"additionalProperties":{"$ref":"#/$defs/maps.Folder"},"type":"object"})");
 
 static_assert(
     scrydantic::schema_v<maps::Index> ==
@@ -752,7 +752,7 @@ TEST_CASE("a tool takes a map as a parameter and returns one as its result") {
   CHECK(tools[1].name == "total");
   CHECK(
       tools[1].input_schema.text ==
-      R"({"additionalProperties":false,"properties":{"counts":{"additionalProperties":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"type":"object"}},"required":["counts"],"type":"object"})");
+      R"({"additionalProperties":false,"properties":{"counts":{"additionalProperties":{"type":"integer"},"type":"object"}},"required":["counts"],"type":"object"})");
   const auto summed = tools[1].invoke(Json{.text = R"({"counts":{"a":1,"b":3}})"});
   REQUIRE(summed);
   CHECK(summed->text == "4");

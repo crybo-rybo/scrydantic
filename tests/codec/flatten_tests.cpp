@@ -378,7 +378,7 @@ static_assert(scrydantic::schema_v<ToolList> ==
 static_assert(
     scrydantic::schema_v<Record> ==
     R"({"additionalProperties":false,"properties":{"created_at":{"type":"string"},)"
-    R"("id":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},)"
+    R"("id":{"type":"integer"},)"
     R"("next_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},)"
     R"("updated_by":{"type":"string"}},)"
     R"("required":["created_at","id","next_cursor","updated_by"],"type":"object"})");
@@ -398,15 +398,13 @@ static_assert(
     scrydantic::schema_v<Feed> ==
     R"({"additionalProperties":false,"properties":{"next_cursor":{"anyOf":[)"
     R"({"type":"string"},{"type":"null"}]},"title":{"anyOf":[{"type":"string"},)"
-    R"({"type":"null"}]},"total":{"anyOf":[{"maximum":2147483647,)"
-    R"("minimum":-2147483648,"type":"integer"},{"type":"null"}]}},)"
+    R"({"type":"null"}]},"total":{"anyOf":[{"type":"integer"},{"type":"null"}]}},)"
     R"("required":["title","total"],"type":"object"})");
 
 static_assert(
     scrydantic::schema_v<Query> ==
-    R"({"additionalProperties":false,"properties":{"limit":{"maximum":2147483647,)"
-    R"("minimum":-2147483648,"type":"integer"},"offset":{"maximum":2147483647,)"
-    R"("minimum":-2147483648,"type":"integer"},"text":{"type":"string"}},)"
+    R"({"additionalProperties":false,"properties":{"limit":{"type":"integer"},)"
+    R"("offset":{"type":"integer"},"text":{"type":"string"}},)"
     R"("required":["text"],"type":"object"})");
 
 // The tag's property and its place in `required` sort among the flattened keys.

@@ -318,9 +318,7 @@ scrydantic::encode(Request{.id = "abc", .items = Item{.name = "pen"}})->text;
 scrydantic::schema_v<Request>
 // {"additionalProperties":false,
 //  "properties":{
-//    "id":{"anyOf":[{"maximum":9223372036854775807,
-//                    "minimum":-9223372036854775808,"type":"integer"},
-//                   {"type":"string"}]},
+//    "id":{"anyOf":[{"type":"integer"},{"type":"string"}]},
 //    "items":{"anyOf":[{...Item...},{"items":{...Item...},"type":"array"}]}},
 //  "required":["id","items"],"type":"object"}
 ```
@@ -492,7 +490,14 @@ scrydantic::schema_v<Reading>
 
 (The real string has no whitespace.) The schemas use a portable subset of JSON
 Schema that model APIs accept: objects are closed, optionals and variants use
-`anyOf`, and integers carry their type's `minimum` and `maximum`.
+`anyOf`, and integers omit their C++ type's machine-width bounds. Signed
+integers emit `{"type":"integer"}` unless `range` sets explicit bounds, and
+unsigned integers emit `"minimum":0` (unless `range` sets a `min` or
+`exclusive_min`) while omitting their type's `maximum`. Machine-width limits
+add prompt noise rather than domain meaning, and 64-bit maxima exceed IEEE-754
+double precision in JavaScript validators; non-negativity for unsigned types
+remains useful domain information, and decoding still strictly enforces every
+C++ integer type's exact representable range.
 
 A map is the one open object. Its schema allows any key, and gives the schema
 of every value as `additionalProperties`:
@@ -501,7 +506,7 @@ of every value as `additionalProperties`:
 scrydantic::schema_v<Scores>
 // {"additionalProperties":false,
 //  "properties":{"by_player":{
-//    "additionalProperties":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},
+//    "additionalProperties":{"type":"integer"},
 //    "type":"object"}},
 //  "required":["by_player"],"type":"object"}
 ```
@@ -977,7 +982,7 @@ a `Result<Json>`:
 tools[0].input_schema.text;
 // {"additionalProperties":false,
 //  "properties":{"city":{"type":"string"},
-//                "days":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},
+//                "days":{"type":"integer"}},
 //  "required":["city","days"],"type":"object"}
 tools[0].output_schema->text; // the same text as scrydantic::schema_v<Reading>
 
@@ -1615,7 +1620,7 @@ shell::run<^^timers::remaining>(*input); // 180 s
 const auto short_input = scrydantic::JsonView::parse(R"({"name":"tea"})");
 shell::run<^^timers::remaining>(*short_input);
 // $.laps is a required member; expected {"additionalProperties":false,
-//  "properties":{"laps":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},
+//  "properties":{"laps":{"type":"integer"},
 //                "name":{"type":"string"}},
 //  "required":["laps","name"],"type":"object"}
 ```

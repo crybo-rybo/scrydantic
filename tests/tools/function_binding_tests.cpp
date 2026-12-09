@@ -165,9 +165,8 @@ constexpr std::string_view no_members =
     R"({"additionalProperties":false,"properties":{},"required":[],"type":"object"})";
 
 constexpr std::string_view name_and_copies =
-    R"({"additionalProperties":false,"properties":{"copies":{"maximum":2147483647,)"
-    R"("minimum":-2147483648,"type":"integer"},"name":{"type":"string"}},)"
-    R"("required":["copies","name"],"type":"object"})";
+    R"({"additionalProperties":false,"properties":{"copies":{"type":"integer"},)"
+    R"("name":{"type":"string"}},"required":["copies","name"],"type":"object"})";
 
 constexpr std::string_view note_and_loud =
     R"({"additionalProperties":false,"properties":{"loud":{"type":"boolean"},)"
@@ -865,9 +864,8 @@ TEST_CASE("the guide's command runner reads, calls, and prints by its own rules"
   CHECK(shell::run<^^timers::remaining>(*input) == "180 s");
   CHECK(shell::run<^^timers::remaining>(*short_input) ==
         R"($.laps is a required member; expected {"additionalProperties":false,)"
-        R"("properties":{"laps":{"maximum":2147483647,"minimum":-2147483648,)"
-        R"("type":"integer"},"name":{"type":"string"}},"required":["laps","name"],)"
-        R"("type":"object"})");
+        R"("properties":{"laps":{"type":"integer"},"name":{"type":"string"}},)"
+        R"("required":["laps","name"],"type":"object"})");
 
   CHECK(timer_commands() == std::vector<std::string>{"remaining 2", "snooze 0"});
 }
@@ -879,10 +877,9 @@ TEST_CASE("a library binds every function that carries its own annotation") {
   CHECK(added[0].name == "list");
   CHECK(added[0].schema == no_members);
   CHECK(added[1].name == "find");
-  CHECK(
-      added[1].schema ==
-      R"({"additionalProperties":false,"properties":{"id":{"maximum":2147483647,)"
-      R"("minimum":-2147483648,"type":"integer"}},"required":["id"],"type":"object"})");
+  CHECK(added[1].schema ==
+        R"({"additionalProperties":false,"properties":{"id":{"type":"integer"}},)"
+        R"("required":["id"],"type":"object"})");
 
   const auto nothing = scrydantic::JsonView::parse("{}");
   const auto seven = scrydantic::JsonView::parse(R"({"id":7})");

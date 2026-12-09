@@ -39,6 +39,18 @@ struct Ages {
   [[= range{.min = -5, .exclusive_max = 5}]] std::int32_t mixed{};
 };
 
+// Covers every one-sided range bound on both signed and unsigned integer types.
+struct OneSidedIntegerBounds {
+  [[= range{.min = 1}]] std::int32_t signed_min;
+  [[= range{.max = 10}]] std::int32_t signed_max;
+  [[= range{.exclusive_min = 0}]] std::int64_t signed_emin;
+  [[= range{.exclusive_max = 10}]] std::int16_t signed_emax;
+  [[= range{.min = 1}]] std::uint64_t unsigned_min;
+  [[= range{.max = 100}]] std::uint32_t unsigned_max;
+  [[= range{.exclusive_min = 0}]] std::uint16_t unsigned_emin;
+  [[= range{.exclusive_max = 100}]] std::uint16_t unsigned_emax;
+};
+
 struct Shares {
   [[= range{.exclusive_min = 0.0, .max = 1}]] double share{};
   [[= range{.min = -273.15}]] double celsius{};
@@ -179,17 +191,35 @@ template <typename Type>
 
 // ---- Schemas -----------------------------------------------------------------
 
-// An integer has one lower and one upper bound: the range's where it sets one,
-// and the type's own where it does not.
+// An integer emits only the range's bounds, except that an unsigned integer
+// emits "minimum":0 when no lower bound is set.
 static_assert(
     scrydantic::schema_v<Ages> ==
     R"({"additionalProperties":false,"properties":{)"
-    R"("at_least":{"default":0,"maximum":4294967295,"minimum":1,"type":"integer"},)"
-    R"("at_most":{"default":0,"maximum":10,"minimum":-32768,"type":"integer"},)"
+    R"("at_least":{"default":0,"minimum":1,"type":"integer"},)"
+    R"("at_most":{"default":0,"maximum":10,"type":"integer"},)"
     R"("exclusive":{"default":0,"exclusiveMaximum":10,"exclusiveMinimum":0,"type":"integer"},)"
     R"("inclusive":{"default":0,"maximum":150,"minimum":0,"type":"integer"},)"
     R"("mixed":{"default":0,"exclusiveMaximum":5,"minimum":-5,"type":"integer"}},)"
     R"("required":[],"type":"object"})");
+
+// Signed integers emit only author-written bounds. Unsigned integers emit
+// "minimum":0 when no lower bound is written, and replace it when min or
+// exclusive_min is written (never emitting both minimum and exclusiveMinimum).
+static_assert(
+    scrydantic::schema_v<OneSidedIntegerBounds> ==
+    R"({"additionalProperties":false,"properties":{)"
+    R"("signed_emax":{"exclusiveMaximum":10,"type":"integer"},)"
+    R"("signed_emin":{"exclusiveMinimum":0,"type":"integer"},)"
+    R"("signed_max":{"maximum":10,"type":"integer"},)"
+    R"("signed_min":{"minimum":1,"type":"integer"},)"
+    R"("unsigned_emax":{"exclusiveMaximum":100,"minimum":0,"type":"integer"},)"
+    R"("unsigned_emin":{"exclusiveMinimum":0,"type":"integer"},)"
+    R"("unsigned_max":{"maximum":100,"minimum":0,"type":"integer"},)"
+    R"("unsigned_min":{"minimum":1,"type":"integer"}},)"
+    R"("required":["signed_emax","signed_emin","signed_max","signed_min",)"
+    R"("unsigned_emax","unsigned_emin","unsigned_max","unsigned_min"],)"
+    R"("type":"object"})");
 
 // A floating-point bound is spelled as the encoder spells the double, a float
 // bound as the double it is, and a whole bound of an integer as an integer.
@@ -199,7 +229,7 @@ static_assert(
     R"("celsius":{"default":0,"minimum":-273.15,"type":"number"},)"
     R"("share":{"default":0,"exclusiveMinimum":0,"maximum":1,"type":"number"},)"
     R"("tiny":{"default":0,"exclusiveMaximum":0.10000000149011612,"type":"number"},)"
-    R"("whole":{"default":0,"maximum":100,"minimum":-2147483648,"type":"integer"},)"
+    R"("whole":{"default":0,"maximum":100,"type":"integer"},)"
     R"("wide":{"default":0,"maximum":1E300,"minimum":1E-7,"type":"number"}},)"
     R"("required":[],"type":"object"})");
 
@@ -207,7 +237,7 @@ static_assert(
     scrydantic::schema_v<Steps> ==
     R"({"additionalProperties":false,"properties":{)"
     R"("both":{"default":0,"maximum":20,"minimum":0,"multipleOf":3,"type":"integer"},)"
-    R"("five":{"default":0,"maximum":2147483647,"minimum":-2147483648,"multipleOf":5,"type":"integer"},)"
+    R"("five":{"default":0,"multipleOf":5,"type":"integer"},)"
     R"("quarter":{"default":0,"multipleOf":0.25,"type":"number"}},)"
     R"("required":[],"type":"object"})");
 
@@ -223,26 +253,24 @@ static_assert(
     R"("required":["at_least_two","at_most_one","digits","short_name","slug"],)"
     R"("type":"object"})");
 
-static_assert(
-    scrydantic::schema_v<Lists> ==
-    R"({"additionalProperties":false,"properties":{)"
-    R"("pair":{"items":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},)"
-    R"("maxItems":2,"minItems":1,"type":"array"},)"
-    R"("single":{"items":{"type":"string"},"maxItems":1,"type":"array"}},)"
-    R"("required":["pair","single"],"type":"object"})");
+static_assert(scrydantic::schema_v<Lists> ==
+              R"({"additionalProperties":false,"properties":{)"
+              R"("pair":{"items":{"type":"integer"},)"
+              R"("maxItems":2,"minItems":1,"type":"array"},)"
+              R"("single":{"items":{"type":"string"},"maxItems":1,"type":"array"}},)"
+              R"("required":["pair","single"],"type":"object"})");
 
 // An optional's constraints bound its engaged value, so they go inside anyOf and
 // null stays allowed; a description stays beside anyOf.
-static_assert(
-    scrydantic::schema_v<Optionals> ==
-    R"({"additionalProperties":false,"properties":{)"
-    R"("code":{"anyOf":[{"minLength":2,"type":"string"},{"type":"null"}]},)"
-    R"("flags":{"anyOf":[{"items":{"maximum":65535,"minimum":0,"type":"integer"},)"
-    R"("minItems":1,"type":"array"},)"
-    R"({"type":"null"}]},)"
-    R"("percent":{"anyOf":[{"maximum":100,"minimum":0,"type":"integer"},)"
-    R"({"type":"null"}],"description":"Percent"}},)"
-    R"("required":[],"type":"object"})");
+static_assert(scrydantic::schema_v<Optionals> ==
+              R"({"additionalProperties":false,"properties":{)"
+              R"("code":{"anyOf":[{"minLength":2,"type":"string"},{"type":"null"}]},)"
+              R"("flags":{"anyOf":[{"items":{"minimum":0,"type":"integer"},)"
+              R"("minItems":1,"type":"array"},)"
+              R"({"type":"null"}]},)"
+              R"("percent":{"anyOf":[{"maximum":100,"minimum":0,"type":"integer"},)"
+              R"({"type":"null"}],"description":"Percent"}},)"
+              R"("required":[],"type":"object"})");
 
 static_assert(
     scrydantic::schema_v<Mark> ==
@@ -596,7 +624,7 @@ static_assert(
     R"("required":["children","title"],"type":"object"}},)"
     R"("additionalProperties":false,"properties":{)"
     R"("contents":{"$ref":"#/$defs/constrained.Outline"},)"
-    R"("edition":{"default":0,"maximum":2147483647,"minimum":1,"type":"integer"}},)"
+    R"("edition":{"default":0,"minimum":1,"type":"integer"}},)"
     R"("required":["contents"],"type":"object"})");
 
 TEST_CASE("constraints check the value an indirect owns") {
