@@ -88,7 +88,8 @@ consteval schema_keyword written_keyword(std::string key, const Write& write) {
 consteval void append_schema(std::vector<char>& output, std::meta::info type,
                              const schema_keywords& member,
                              const schema_keywords& value,
-                             const schema_references& references);
+                             const schema_references& references,
+                             bool in_sequence_items = false);
 
 consteval void append_typed_schema(std::vector<char>& output,
                                    const std::string_view type,
@@ -153,24 +154,64 @@ consteval void append_type_keywords(schema_keywords& keywords,
   }
 }
 
+// Whether any enumerator of `type` carries a scrydantic::title annotation.
+consteval bool has_titled_enumerators(const std::meta::info type) {
+  for (const auto enumerator : std::meta::enumerators_of(type)) {
+    if (has_annotation(enumerator, ^^title)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The value of a titled enum's "oneOf" or "anyOf" keyword: one schema object
+// per enumerator, carrying "const" and, where annotated, "title".
+consteval void append_titled_enumerators(std::vector<char>& output,
+                                         const std::meta::info type) {
+  output.push_back('[');
+  bool first = true;
+  for (const auto enumerator : std::meta::enumerators_of(type)) {
+    if (!first) {
+      output.push_back(',');
+    }
+    schema_keywords entry{};
+    entry.push_back({.key = "const", .value = string_value(json_name_of(enumerator))});
+    if (const auto label = annotated_text(enumerator, ^^title)) {
+      entry.push_back({.key = "title", .value = string_value(*label)});
+    }
+    append_schema_object(output, std::move(entry));
+    first = false;
+  }
+  output.push_back(']');
+}
+
 consteval void append_enum_schema(std::vector<char>& output, const std::meta::info type,
-                                  schema_keywords keywords) {
+                                  schema_keywords keywords,
+                                  const bool in_sequence_items = false) {
   append_type_keywords(keywords, type);
-  keywords.push_back(written_keyword("enum", [type](std::vector<char>& names) {
-    append_enumerator_names(names, type);
-  }));
+  if (has_titled_enumerators(type)) {
+    keywords.push_back(written_keyword(in_sequence_items ? "anyOf" : "oneOf",
+                                       [type](std::vector<char>& entries) {
+                                         append_titled_enumerators(entries, type);
+                                       }));
+  } else {
+    keywords.push_back(written_keyword("enum", [type](std::vector<char>& names) {
+      append_enumerator_names(names, type);
+    }));
+  }
   append_typed_schema(output, "string", std::move(keywords));
 }
 
 // A fixed-size array's size is its only item bound; the checks admit no items
 // constraint on one. The element's schema may be a "$ref"; the item bounds sit
-// beside "items", not inside it.
+// beside "items", not inside it. A titled enum directly under "items" uses
+// "anyOf" in place of "oneOf".
 consteval void append_sequence_schema(std::vector<char>& output,
                                       const std::meta::info type,
                                       schema_keywords keywords,
                                       const schema_references& references) {
   keywords.push_back(written_keyword("items", [&](std::vector<char>& items) {
-    append_schema(items, element_of(type), {}, {}, references);
+    append_schema(items, element_of(type), {}, {}, references, true);
   }));
   if (kind_of(type) == value_kind::array) {
     const auto size = decimal(array_size_of(type));
@@ -413,7 +454,8 @@ consteval void append_missing_keywords(schema_keywords& target,
 consteval void append_transparent_schema(std::vector<char>& output,
                                          const std::meta::info type,
                                          schema_keywords member, schema_keywords value,
-                                         const schema_references& references) {
+                                         const schema_references& references,
+                                         const bool in_sequence_items = false) {
   const auto inner = transparent_member_of(type);
   const auto add_description = [&](const std::meta::info entity) {
     if (const auto text = annotated_text(entity, ^^description);
@@ -429,17 +471,21 @@ consteval void append_transparent_schema(std::vector<char>& output,
   add_description(inner);
   append_missing_keywords(value, extra_keywords(type));
   append_missing_keywords(value, value_keywords(inner));
-  append_schema(output, value_type_of(inner), member, value, references);
+  append_schema(output, value_type_of(inner), member, value, references,
+                in_sequence_items);
 }
 
 // `member` is what the schema states about a member whatever it holds, and
 // `value` what it states about the value held. Only an optional tells the two
 // apart, stating `member` beside its "anyOf" and `value` inside it. An indirect
-// is the value it owns, so both go to that value's schema.
+// is the value it owns, so both go to that value's schema. `in_sequence_items`
+// holds while directly under a sequence's "items" (through indirect and
+// transparent wrappers), where a titled enum uses "anyOf" in place of "oneOf".
 consteval void append_schema(std::vector<char>& output, const std::meta::info reflected,
                              const schema_keywords& member,
                              const schema_keywords& value,
-                             const schema_references& references) {
+                             const schema_references& references,
+                             const bool in_sequence_items) {
   const auto type = plain_type(reflected);
   auto keywords = member;
   keywords.append_range(value);
@@ -457,11 +503,12 @@ consteval void append_schema(std::vector<char>& output, const std::meta::info re
     // every value, with whatever its member states beside it.
     return append_schema_object(output, std::move(keywords));
   case value_kind::enumeration:
-    return append_enum_schema(output, type, std::move(keywords));
+    return append_enum_schema(output, type, std::move(keywords), in_sequence_items);
   case value_kind::optional:
     return append_optional_schema(output, type, member, value, references);
   case value_kind::indirect:
-    return append_schema(output, element_of(type), member, value, references);
+    return append_schema(output, element_of(type), member, value, references,
+                         in_sequence_items);
   case value_kind::vector:
   case value_kind::array:
     return append_sequence_schema(output, type, std::move(keywords), references);
@@ -470,7 +517,8 @@ consteval void append_schema(std::vector<char>& output, const std::meta::info re
   case value_kind::variant:
     return append_variant_schema(output, type, std::move(keywords), references);
   case value_kind::transparent:
-    return append_transparent_schema(output, type, member, value, references);
+    return append_transparent_schema(output, type, member, value, references,
+                                     in_sequence_items);
   case value_kind::aggregate:
     return append_node(output, {.type = type, .tagged = false}, std::move(keywords),
                        references);

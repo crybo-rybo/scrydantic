@@ -117,7 +117,7 @@ and its name: `struct [[= scrydantic::skip_null]] Profile { ... };`.
 | Annotation | Goes on | What it does |
 |---|---|---|
 | `description{"..."}` | member, class, enum | Sets `description` in the schema. A member's own description replaces its type's where the two would share a schema. See [Schemas](#schemas). |
-| `title{"..."}` | member, class, enum | Sets the `title` of the member's, class's, or enum's schema. It is written to the schema only. |
+| `title{"..."}` | member, class, enum, enumerator | Sets `title` on the member's, class's, or enum's schema, or labels an enumerator in a titled enum's `oneOf` / `items.anyOf` schema. It is written to the schema only. |
 | `format{"..."}` | member, class, enum | Sets `format` (e.g. `"date-time"`, `"email"`, `"uri"`) in the schema. Written to the schema only. |
 | `deprecated` | member, class, enum | Marks the schema `"deprecated":true`. Written to the schema only. |
 | `keyword{"key", "json"}`, `keyword_string{"key", "text"}` | member, class, enum | Adds a keyword of your choosing, such as `examples`, to the schema. It is written to the schema only. Decoding does not check it. |
@@ -245,12 +245,48 @@ scrydantic::decode<Post>(R"({"visibility":"public_"})").error().model_message;
 An enum with one enumerator is a constant:
 `enum class Version { v2 [[= scrydantic::name{"2.0"}]] };` has the schema
 `{"enum":["2.0"],"type":"string"}`, and a member of that type decodes from
-`"2.0"` and nothing else. Two enumerators of one enum cannot end with the same
-name, and `name` is the only Scrydantic annotation an enumerator takes; either
-mistake is a compile-time error. The enum itself takes `rename_all` and the
-annotations that describe its schema (`description`, `title`, `format`,
-`deprecated`, `keyword`, `keyword_string`). Any other Scrydantic annotation on
-an enum, such as `transparent` or `tag`, is a compile-time error too.
+`"2.0"` and nothing else.
+
+An enumerator can also carry a `title{"..."}` to give its value a display label
+in generated schemas. When at least one enumerator of an enum has a `title`,
+the schema replaces `"enum"` with `"oneOf"` of `{"const":"...","title":"..."}`
+entries (or `{"const":"..."}` for an untitled enumerator) for a single value,
+and uses `"anyOf"` in place of `"oneOf"` directly under a sequence's `"items"`
+(`std::vector`, `std::array`), keeping `"type":"string"` in both:
+
+```cpp
+enum class Option : std::uint8_t {
+  value1 [[= scrydantic::title{"First option"}]],
+  value2 [[= scrydantic::title{"Second option"}]],
+};
+
+struct Choice {
+  Option one;
+  std::vector<Option> many;
+};
+
+scrydantic::schema_v<Choice>;
+// {"additionalProperties":false,
+//  "properties":{
+//    "many":{"items":{"anyOf":[{"const":"value1","title":"First option"},
+//                              {"const":"value2","title":"Second option"}],
+//                     "type":"string"},"type":"array"},
+//    "one":{"oneOf":[{"const":"value1","title":"First option"},
+//                    {"const":"value2","title":"Second option"}],
+//           "type":"string"}},
+//  "required":["many","one"],"type":"object"}
+```
+
+The `"const"` string is the enumerator's JSON name (`name` or `rename_all`
+still apply), and encoding, decoding, defaults, `enumerators_v`,
+`enumerator_name`, and `enumerator_named` are unchanged. Two enumerators of one
+enum cannot end with the same name, an enumerator may have at most one `name`
+and at most one `title`, and `name` and `title` are the only Scrydantic
+annotations an enumerator takes; any other mistake is a compile-time error. The
+enum itself takes `rename_all` and the annotations that describe its schema
+(`description`, `title`, `format`, `deprecated`, `keyword`, `keyword_string`).
+Any other Scrydantic annotation on an enum, such as `transparent` or `tag`, is
+a compile-time error too.
 
 **Variants.** A `std::variant` is one of several types, and the JSON value
 itself says which. It can say so in two ways, and one variant may use both.
@@ -528,9 +564,11 @@ description sits beside the `anyOf`, and the type's stays on the value's schema
 inside it. A recursive class's description is on its entry under `$defs`, and a
 member's own sits beside the `$ref`.
 
-**Titles.** `title{"..."}` gives a member's schema, a class's, or an enum's a
-`title`: a label that a form or generated documentation shows. Scrydantic never
-makes one up from an identifier.
+**Titles.** `title{"..."}` gives a member's schema, a class's, an enum's, or an
+enumerator's entry a `title`: a label that a form or generated documentation
+shows. Scrydantic never makes one up from an identifier. On an enumerator it
+switches the enum's schema from `"enum"` to `"oneOf"` for a single value or
+`"anyOf"` under `"items"` for a sequence; see [Enumerators](#annotations).
 
 ```cpp
 struct [[= scrydantic::title{"Postal address"}]] Address {
@@ -607,7 +645,7 @@ itself is sorted among the schema's other keywords.
 
 A member, a class, or an enum can carry several keywords, each with a key of
 its own. A key that Scrydantic writes itself is a compile error on any of them:
-`type`, `enum`, `anyOf`, `items`, `properties`, `required`,
+`type`, `enum`, `const`, `oneOf`, `anyOf`, `items`, `properties`, `required`,
 `additionalProperties`, `$ref`, `$defs`, `description`, `title`, `default`, and
 the constraint keywords. A custom keyword goes where a title goes. A class's
 keyword is on its schema wherever the class appears, unless a member of that

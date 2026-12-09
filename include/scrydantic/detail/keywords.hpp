@@ -94,11 +94,12 @@ consteval std::optional<std::string> keyword_value(const std::meta::info annotat
 // generated keyword says is the codec's promise, which no annotation changes,
 // and one fixed list makes that a rule that no member's type bends. A writer
 // that learns a new keyword adds it here.
-inline constexpr std::array<std::string_view, 22> reserved_keywords{
+inline constexpr std::array<std::string_view, 24> reserved_keywords{
     "$defs",
     "$ref",
     "additionalProperties",
     "anyOf",
+    "const",
     "default",
     "description",
     "enum",
@@ -112,6 +113,7 @@ inline constexpr std::array<std::string_view, 22> reserved_keywords{
     "minLength",
     "minimum",
     "multipleOf",
+    "oneOf",
     "pattern",
     "properties",
     "required",

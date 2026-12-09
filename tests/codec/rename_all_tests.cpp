@@ -493,7 +493,8 @@ static_assert(mentions(scrydantic::supported_value_diagnostic<OnMember>(),
 static_assert(mentions(scrydantic::encodable_diagnostic<OnEnumerator>(),
                        "naming::OnEnumerator::first_value carries "
                        "scrydantic::rename_all, which does not apply to enumerators; "
-                       "an enumerator takes only scrydantic::name"));
+                       "an enumerator takes only scrydantic::name and "
+                       "scrydantic::title"));
 
 static_assert(mentions(scrydantic::supported_value_diagnostic<Holder>(),
                        "naming::Holder::held<naming::Typed>.type_: has the JSON key "
