@@ -559,6 +559,10 @@ tool_misplaced_annotation_problem(const std::meta::info function) {
     if (annotation_matches(annotation, ^^transparent_t)) {
       return "carries scrydantic::transparent, which applies to class types";
     }
+    if (annotation_matches(annotation, ^^default_on_error_t)) {
+      return "carries scrydantic::default_on_error, which applies to data members "
+             "and classes";
+    }
     if (const auto name = extra_keyword_name(annotation); !name.empty()) {
       return "carries " + owned_text(name) +
              ", which applies to data members and classes";
@@ -910,6 +914,17 @@ consteval std::string arguments_problem(const std::meta::info function,
       return "has " + label +
              ": carries scrydantic::emit_null, which undoes a class's skip_null for "
              "one member; a parameter list has no skip_null to undo";
+    }
+    // A parameter with a default argument cannot fall back to its default
+    // independently of later arguments, because C++ calls leave out only a
+    // trailing suffix of arguments.
+    if (has_annotation(values[index], ^^default_on_error_t) &&
+        std::meta::has_default_argument(values[index])) {
+      return "has " + label +
+             ": carries scrydantic::default_on_error and has a default argument; "
+             "a default argument cannot be used independently of later arguments, "
+             "so use an argument struct or a scrydantic::skip_null std::optional "
+             "parameter";
     }
     const auto reason = parameter_value_problem(values[index]);
     if (!reason.empty()) {

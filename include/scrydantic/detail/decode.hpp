@@ -577,12 +577,35 @@ template <typename Type, bool Tagged>
   return known;
 }
 
+// Decodes `found` into a fresh Value, checks `Member`'s constraints and
+// validators against it, and moves it into `target` only once everything
+// passes. On failure `target` is untouched.
+template <std::meta::info Member, typename Value, typename Target>
+[[nodiscard]] bool read_member_value(Target& target, const json_node found,
+                                     const decode_cursor& here) {
+  auto decoded = read_value<Value>(found, here);
+  if (!decoded) {
+    return false;
+  }
+  if constexpr (!checked_constraints_v<Member>.empty() ||
+                !validators_v<Member>.empty()) {
+    if (!accepts_member<Member>(*decoded, found, here)) {
+      return false;
+    }
+  }
+  target = std::move(*decoded);
+  return true;
+}
+
 // Reads one declared member of `object` from `found`, its value in the object
 // being read or no value when that object lacks the member, and returns false
 // if the member failed, missed a constraint, failed a check, or is required and
 // absent. A member that keeps its default is the program's own value, so it is
-// not checked. Root is the type of the JSON object, whose field the member is:
-// the class of `object`, or one that flattens it.
+// not checked. When default_on_error applies, a present value is decoded
+// against an isolated report and any failure leaves the member at its default
+// (or disengaged when skip_null applies) with no issue reported. Root is the
+// type of the JSON object, whose field the member is: the class of `object`, or
+// one that flattens it.
 //
 // A defaulted argument is read as a value of its parameter's type, and the
 // assignment engages the std::optional that stores it, also where that value is
@@ -595,18 +618,19 @@ template <typename Root, std::meta::info Member, typename Owner>
   using Value = std::remove_cv_t<typename[:value_type_of(Member):]>;
   const decode_cursor here = parent.member(key);
   if (found) {
-    auto decoded = read_value<Value>(found, here);
-    if (!decoded) {
-      return false;
-    }
-    if constexpr (!checked_constraints_v<Member>.empty() ||
-                  !validators_v<Member>.empty()) {
-      if (!accepts_member<Member>(*decoded, found, here)) {
-        return false;
+    if constexpr (field.default_on_error) {
+      decode_report trial{.options = parent.options()};
+      if (!read_member_value<Member, Value>(object.[:Member:], found,
+                                                             here.with_report(trial))) {
+        if constexpr (field.omit_null) {
+          object.[:Member:].reset();
+        }
       }
+      return true;
     }
-    object.[:Member:] = std::move(*decoded);
-  } else if constexpr (field.omit_null) {
+    return read_member_value<Member, Value>(object.[:Member:], found, here);
+  }
+  if constexpr (field.omit_null) {
     object.[:Member:].reset();
   } else if constexpr (field.required) {
     here.report(IssueKind::missing_member, "is a required member");

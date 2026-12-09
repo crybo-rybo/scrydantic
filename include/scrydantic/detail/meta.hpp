@@ -493,11 +493,12 @@ private:
                      "has more than one scrydantic::transparent annotation");
     }
     if (has_class_annotation(type) || has_annotation(type, ^^rename_all) ||
-        has_annotation(type, ^^skip_null_t)) {
+        has_annotation(type, ^^skip_null_t) ||
+        has_annotation(type, ^^default_on_error_t)) {
       return problem(path, type,
                      "carries scrydantic::transparent together with an object "
                      "annotation (tag, tag_key, default_tag, ignore_unknown, "
-                     "rename_all, or skip_null)");
+                     "rename_all, skip_null, or default_on_error)");
     }
     if (annotation_count(type, ^^description) > 1) {
       return problem(path, type,
@@ -532,6 +533,13 @@ private:
       return at_path(here,
                      "is the sole member of a scrydantic::transparent wrapper and "
                      "cannot carry scrydantic::name, flatten, skip_null, or emit_null");
+    }
+    if (has_annotation(member, ^^default_on_error_t)) {
+      return at_path(here,
+                     "is the sole member of a scrydantic::transparent wrapper and "
+                     "cannot carry scrydantic::default_on_error; put "
+                     "scrydantic::default_on_error on a member of this wrapper's type "
+                     "instead");
     }
     if (kind_of(std::meta::type_of(member)) == value_kind::optional) {
       return at_path(here, "is a std::optional, which the sole member of a "
@@ -675,6 +683,10 @@ private:
       return problem(path, type,
                      "has more than one scrydantic::description annotation");
     }
+    if (annotation_count(type, ^^default_on_error_t) > 1) {
+      return problem(path, type,
+                     "has more than one scrydantic::default_on_error annotation");
+    }
     if (auto text = check_class_misplaced_annotations(type, path); !text.empty()) {
       return text;
     }
@@ -753,6 +765,12 @@ private:
                            "member has no JSON key or value of its own for them to "
                            "describe");
     }
+    if (has_annotation(member, ^^default_on_error_t)) {
+      return at_path(here, "carries scrydantic::flatten together with "
+                           "scrydantic::default_on_error; a flattened member has no "
+                           "JSON key or value of its own; annotate the fields of " +
+                               display(type) + " instead");
+    }
     return {};
   }
 
@@ -798,6 +816,9 @@ private:
     if (annotation_count(member, ^^name) > 1) {
       return at_path(here, "has more than one scrydantic::name annotation");
     }
+    if (annotation_count(member, ^^default_on_error_t) > 1) {
+      return at_path(here, "has more than one scrydantic::default_on_error annotation");
+    }
     const bool skip = has_annotation(member, ^^skip_null_t);
     const bool emit = has_annotation(member, ^^emit_null_t);
     if ((skip || emit) && kind_of(value_type_of(member)) != value_kind::optional) {
@@ -806,6 +827,12 @@ private:
     }
     if (skip && emit) {
       return at_path(here, "carries both skip_null and emit_null");
+    }
+    if (has_annotation(member, ^^default_on_error_t) && !is_optional_on_input(member)) {
+      return at_path(here,
+                     "is required on input, so scrydantic::default_on_error does not "
+                     "apply to it; give it a default member initializer or apply "
+                     "scrydantic::skip_null to a std::optional");
     }
     if (auto text = check_member_misplaced_annotations(member, here); !text.empty()) {
       return text;

@@ -129,6 +129,7 @@ and its name: `struct [[= scrydantic::skip_null]] Profile { ... };`.
 | `skip_null` | class, optional member | Leaves out an empty optional instead of writing `null`, and lets the input leave it out. On a class, it applies to every optional member. |
 | `emit_null` | optional member | Writes `null` again for one member of a `skip_null` class. |
 | `ignore_unknown` | class | Decoding ignores members the class does not declare, instead of rejecting them. |
+| `default_on_error` | class, optional-on-input member | Decoding keeps the member's default (or disengaged for a `skip_null` `std::optional`) when decoding its value fails, without reporting an issue. On a class, it applies to every member that is optional on input; required members stay strict. |
 | `flatten` | aggregate member | Makes the member's fields fields of the enclosing object. The member has no key of its own. |
 | `transparent` | single-member class | Serializes, decodes, validates, and generates schemas for a single-member struct as its sole member directly, with no enclosing JSON object. |
 | `tool{"..."}` | function | Makes the function a tool, with this description. |
@@ -398,16 +399,17 @@ and `required`, in decoding, where an issue in it is reported at
 `$.next_cursor`, and in `keys_v<ToolList>`. A flattened class may flatten
 members of its own.
 
-Each field follows the class that declares it. A `skip_null` on `Page` applies
-to `next_cursor`, and a `check` on `Page` runs on `list.page` once its fields
-have decoded. Unknown members belong to the whole object, so `ignore_unknown`
-is read from the outermost class alone. A default member initializer on the
-flattened member makes every field under it optional.
+Each field follows the class that declares it. A `skip_null` or
+`default_on_error` on `Page` applies to `Page`'s fields, and a `check` on `Page`
+runs on `list.page` once its fields have decoded. Unknown members belong to the
+whole object, so `ignore_unknown` is read from the outermost class alone. A
+default member initializer on the flattened member makes every field under it
+optional.
 
 The member must be an aggregate itself, not a `std::optional` or a
-`std::indirect` of one. It cannot carry `name`, `description`, or `check`,
-because it has no key or value of its own, and two fields of one object cannot
-share a key.
+`std::indirect` of one. It cannot carry `name`, `description`, `check`, or
+`default_on_error`, because it has no key or value of its own, and two fields of
+one object cannot share a key.
 
 **Transparent wrappers.** `transparent` turns a single-member struct into a
 reusable, type-safe domain type without wrapping its JSON in an object:
@@ -774,6 +776,43 @@ without one takes a string for the value it spells, and reads that value as the
 alternative of its kind, so `"5"` decodes into a `std::variant<std::int32_t,
 double>` as the `int32_t`. Schemas do not change: a schema says what a producer
 should send, and the options say what your program tolerates.
+
+**Falling back to defaults.** Where an optional member should fall back to its
+default instead of failing the whole decode when the input carries a bad value,
+annotate the member — or its class — with `default_on_error`:
+
+```cpp
+struct Preferences {
+  std::string user;                                         // required, stays strict
+  [[= scrydantic::default_on_error,
+    = scrydantic::range{.min = 1, .max = 100}]]
+  int page_size = 25;
+  [[= scrydantic::skip_null, = scrydantic::default_on_error]]
+  std::optional<std::string> theme;
+};
+
+auto prefs = scrydantic::decode<Preferences>(
+    R"({"page_size":500,"theme":123,"user":"ada"})");
+// prefs->user == "ada", prefs->page_size == 25, prefs->theme == std::nullopt
+```
+
+A member is eligible when it is optional on input: it has a default member
+initializer, or it is a `std::optional` that `skip_null` applies to. Putting
+`default_on_error` directly on a required member (including a plain
+`std::optional` without `skip_null` or a default initializer) is a compile-time
+error. Putting `default_on_error` on a class covers every optional-on-input
+member of that class while leaving its required members strict.
+
+When a covered member is present, decoding reads it as usual into a fresh value
+and checks its constraints and validators. If decoding fails for any reason —
+wrong JSON kind, out-of-range number, unknown enumerator, failed constraint or
+validator, or any issue inside a nested aggregate, container, map, variant, or
+transparent wrapper — the member keeps its default (or stays disengaged for a
+`skip_null` `std::optional`) with no partial mutation, and no issue is reported.
+Absent members and `null` behave as they do without the annotation, and any
+class validator on the enclosing struct still runs on the resulting object.
+Like `ignore_unknown` and `DecodeOptions`, `default_on_error` does not change
+`encode`, `encode_verbatim`, `schema_v`, `input_schema_v`, or `fields_v`.
 
 `Result<T>` is `std::expected<T, Error>`, and `Status` is `Result<void>`. Check
 a result before you use its value or its error. At `-O2`, GCC can give a false

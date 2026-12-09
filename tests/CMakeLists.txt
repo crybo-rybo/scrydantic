@@ -143,6 +143,7 @@ add_executable(
   codec/codec_tests.cpp
   codec/coercion_tests.cpp
   codec/constraint_tests.cpp
+  codec/default_on_error_tests.cpp
   codec/enumerator_name_tests.cpp
   codec/field_metadata_tests.cpp
   codec/flatten_tests.cpp
@@ -1020,4 +1021,64 @@ scrydantic_add_compile_fail_test(
   validate-unsupported
   validate_unsupported.cpp
   "Derived does not satisfy scrydantic::Encodable: Derived has a base class"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-required-member
+  default_on_error_required_member.cpp
+  "Config::port: is required on input, so scrydantic::default_on_error does not apply to it; give it a default member initializer or apply scrydantic::skip_null to a std::optional"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-required-optional
+  default_on_error_required_optional.cpp
+  "Config::port: is required on input, so scrydantic::default_on_error does not apply to it; give it a default member initializer or apply scrydantic::skip_null to a std::optional"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-emit-null-optional
+  default_on_error_emit_null_optional.cpp
+  "Config::port: is required on input, so scrydantic::default_on_error does not apply to it; give it a default member initializer or apply scrydantic::skip_null to a std::optional"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-duplicate-member
+  default_on_error_duplicate_member.cpp
+  "Config::port: has more than one scrydantic::default_on_error annotation"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-duplicate-class
+  default_on_error_duplicate_class.cpp
+  "Config has more than one scrydantic::default_on_error annotation"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-on-enum
+  default_on_error_on_enum.cpp
+  "Color carries scrydantic::default_on_error_t, which does not apply to enums"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-on-flatten
+  default_on_error_on_flatten.cpp
+  "Results::page: carries scrydantic::flatten together with scrydantic::default_on_error; a flattened member has no JSON key or value of its own; annotate the fields of Page instead"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-on-transparent
+  default_on_error_on_transparent.cpp
+  "Port carries scrydantic::transparent together with an object annotation"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-on-transparent-member
+  default_on_error_on_transparent_member.cpp
+  "Port::value: is the sole member of a scrydantic::transparent wrapper and cannot carry scrydantic::default_on_error"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-on-tool
+  default_on_error_on_tool.cpp
+  "scrydantic::bind<^^search_tools>(): search_tools::find carries scrydantic::default_on_error, which applies to data members and classes"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-defaulted-parameter
+  default_on_error_defaulted_parameter.cpp
+  "scrydantic::bind<^^search_tools>(): search_tools::find has parameter `limit`: carries scrydantic::default_on_error and has a default argument"
+)
+scrydantic_add_compile_fail_test(
+  default-on-error-required-parameter
+  default_on_error_required_parameter.cpp
+  "scrydantic::bind<^^search_tools>(): search_tools::find has parameter `limit`: is required on input, so scrydantic::default_on_error does not apply to it"
 )
