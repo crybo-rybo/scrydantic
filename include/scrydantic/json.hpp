@@ -241,7 +241,7 @@ private:
 /// @return Whether JsonView::parse() would accept the text.
 [[nodiscard]] bool is_valid_json(std::string_view text) noexcept;
 
-/// The JSON text without the white space between its tokens. Key order,
+/// The JSON text without the whitespace between its tokens. Key order,
 /// duplicate members, string escapes and number spellings stay as written.
 /// @param text JSON text to compact.
 /// @return Nothing when `text` is not exactly one JSON value.

@@ -40,6 +40,29 @@ namespace scrydantic::detail {
   return value;
 }
 
+// The size of the digits that significand_of() gives, plus its exponent,
+// counted without storing a digit; nothing when the part is zero. A number
+// needs its digits only next to the largest double and the smallest.
+[[nodiscard]] constexpr std::optional<std::int64_t>
+significand_top(const std::string_view spelling) noexcept {
+  std::int64_t top = 0;
+  bool significant = false;
+  bool in_fraction = false;
+  for (const char character : spelling) {
+    if (character == '.') {
+      in_fraction = true;
+    } else if (is_json_digit(character)) {
+      significant = significant || character != '0';
+      top += significant ? 1 : 0;
+      top -= in_fraction ? 1 : 0;
+    }
+  }
+  if (!significant) {
+    return std::nullopt;
+  }
+  return top;
+}
+
 // The exponent of a JSON number, from the text after its `e`. It is read no
 // further than a limit that the digits of no text are many enough to offset.
 [[nodiscard]] constexpr std::int64_t
@@ -61,21 +84,23 @@ exponent_of(const std::string_view spelling) noexcept {
 // neighbour: infinity and zero.
 [[nodiscard]] constexpr bool rounds_to_finite_double(const std::string_view spelling) {
   const auto split = std::min(spelling.find_first_of("eE"), spelling.size());
-  auto value = significand_of(spelling.substr(0, split));
-  if (value.digits.empty()) {
+  const auto significand = spelling.substr(0, split);
+  const auto significand_digits = significand_top(significand);
+  if (!significand_digits) {
     return true;
   }
   const auto exponent =
       split < spelling.size() ? exponent_of(spelling.substr(split + 1)) : 0;
   // The value is at least 10^(top - 1) and below 10^top. The largest double is
   // below 10^309, and the smallest above 10^-324.
-  const auto top = std::ssize(value.digits) + value.exponent + exponent;
+  const auto top = *significand_digits + exponent;
   if (top > -322 && top <= 308) {
     return true;
   }
   if (top > 309 || top < -323) {
     return false;
   }
+  auto value = significand_of(significand);
   value.exponent += static_cast<int>(exponent);
   if (top == 309) {
     constexpr std::uint64_t past_largest = (std::uint64_t{1} << 54U) - 1U;
