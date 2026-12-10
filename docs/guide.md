@@ -1368,6 +1368,11 @@ result, see [For library authors](#for-library-authors).
     auto value = *view->value_at(i)->integer(); // 5, then -2
   }
   ```
+- `compact_json(text)` returns `text` without the whitespace between its
+  tokens, keeping key order, duplicate members, string escapes, and number
+  spellings as written, or `std::nullopt` when `text` is not exactly one JSON
+  value. It is `constexpr` and accepts the same inputs as `JsonView::parse` and
+  `is_valid_json`.
 - `is_valid_json(text)` checks text without building a document.
 - `escape_json_string(text)` and `format_json_number(value)` spell a string or
   a number exactly as the encoder does, for JSON built by hand.

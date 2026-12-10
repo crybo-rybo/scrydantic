@@ -28,10 +28,12 @@ namespace core = scrydantic::detail;
 [[nodiscard]] bool core_accepts(const std::string_view input) {
   const auto document = json::parse(input);
   const auto viewed = JsonView::parse(scrydantic::Json{.text = std::string{input}});
+  const auto compacted = scrydantic::compact_json(input);
   std::string appended{};
   const bool canonicalized =
       core::append_canonical_json(appended, input) == core::json_validity::valid;
   REQUIRE(scrydantic::is_valid_json(input) == document.has_value());
+  REQUIRE(compacted.has_value() == document.has_value());
   REQUIRE((core::check_json(input) == core::json_validity::valid) ==
           document.has_value());
   REQUIRE(viewed.has_value() == document.has_value());
@@ -50,6 +52,9 @@ namespace core = scrydantic::detail;
   const auto written = json::write(*document);
   CHECK(viewed->to_json().text == written);
   CHECK(appended == written);
+  const auto reparsed = JsonView::parse(*compacted);
+  REQUIRE(reparsed);
+  CHECK(reparsed->to_json().text == written);
   return true;
 }
 

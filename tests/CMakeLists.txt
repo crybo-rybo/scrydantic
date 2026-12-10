@@ -60,6 +60,7 @@ scrydantic_add_header_checks(
 # version test is here too, because version.hpp is one of the core's headers.
 add_executable(
   scrydantic_json_tests
+  json/json_compact_tests.cpp
   json/json_entry_point_tests.cpp
   json/json_document_tests.cpp
   json/json_error_tests.cpp

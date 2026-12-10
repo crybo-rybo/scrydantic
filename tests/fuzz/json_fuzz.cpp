@@ -1,8 +1,9 @@
 // Property fuzz target for Scrydantic's JSON core (src/json/document.hpp). For every
 // input it asserts that
-//   - validate() accepts exactly what parse() accepts, and diagnose() rejects
-//     what parse() rejects at the same byte for the same reason, with only
-//     valid UTF-8 before that byte;
+//   - validate() and compact_json() accept exactly what parse() accepts, and
+//     diagnose() rejects what parse() rejects at the same byte for the same
+//     reason, with only valid UTF-8 before that byte;
+//   - compact_json() is idempotent and its output parses to the same tree;
 //   - an accepted document's canonical text parses, validates, and describes the
 //     same tree: the same kinds, keys, strings, and numeric values, where a
 //     whole-valued double such as 1.0 may come back as the equal integer 1,
@@ -230,14 +231,29 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   check_quoting(input);
 
   const auto parsed = json::parse(input);
+  const auto compacted = scrydantic::compact_json(input);
   if (parsed.has_value() != json::validate(input)) {
     fail("validate disagrees with parse", input);
   }
   if (!parsed) {
+    if (compacted) {
+      fail("compact_json accepted text that parse rejected", input);
+    }
     check_rejection(parsed.error(), input);
     return 0;
   }
+  if (!compacted) {
+    fail("compact_json rejected text that parse accepted", input);
+  }
   check_objects(*parsed, input);
+
+  const auto reparsed_compact = json::parse(*compacted);
+  if (!reparsed_compact || !same_tree(*parsed, *reparsed_compact)) {
+    fail("compacted text describes a different tree", input);
+  }
+  if (scrydantic::compact_json(*compacted) != compacted) {
+    fail("compaction is not idempotent", input);
+  }
 
   const auto canonical = json::write(*parsed);
   const auto reparsed = json::parse(canonical);
