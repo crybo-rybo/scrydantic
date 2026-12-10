@@ -518,7 +518,7 @@ TEST_CASE("the selected alternative reports its own issues at the usual paths") 
   CHECK(rejection<Every>(R"({"a":1,"b":true,"c":null})") ==
         Lines{"wrong_type $.a must be a boolean", "wrong_type $.c must be a boolean"});
   CHECK(rejection<Request>(R"({"id":9223372036854775808})") ==
-        Lines{"out_of_range $.id is outside the integer range"});
+        Lines{"out_of_range $.id must be at most 9223372036854775807"});
   CHECK(rejection<OneOrMany>(R"([{"name":"a"},{"name":1,"extra":2},7])") ==
         Lines{"unknown_member $[1] contains unknown member \"extra\"",
               "wrong_type $[1].name must be a string",
@@ -573,7 +573,7 @@ TEST_CASE("a number too large for a double is not JSON, whatever would read it")
 
 TEST_CASE("without a floating-point alternative an integer is held to its range") {
   CHECK(rejection<Id>("9223372036854775808") ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at most 9223372036854775807"});
   CHECK(rejection<Id>("1.5") == Lines{"wrong_type $ must be an integer or a string"});
   CHECK(rejection<Id>("18446744073709551616") ==
         Lines{"wrong_type $ must be an integer or a string"});
@@ -867,7 +867,7 @@ TEST_CASE("a variant with no string alternative takes a string for the value it 
   CHECK(rejection<std::vector<OneOrMany>>(R"(["[{\"name\":1}]"])", structures) ==
         Lines{"wrong_type $[0][0].name must be a string"});
   CHECK(rejection<std::variant<std::int32_t, bool>>(R"("2147483648")", scalars) ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at most 2147483647"});
 }
 
 // ---- Tools -------------------------------------------------------------------

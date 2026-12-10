@@ -558,7 +558,7 @@ TEST_CASE("name annotations replace keys in encoding decoding and errors") {
 
   rejected = decode_text<Renamed>(R"({"a_first":"y","max_tokens":-1})");
   REQUIRE_FALSE(rejected);
-  CHECK(rejected.error().message == "$.max_tokens is outside the integer range");
+  CHECK(rejected.error().message == "$.max_tokens must be at least 0");
 
   rejected = decode_text<Renamed>(R"({"max_tokens":1})");
   REQUIRE_FALSE(rejected);
@@ -1361,7 +1361,7 @@ TEST_CASE("decoding reports every issue in an object, in declaration order") {
              .reason = "must be a string"},
             {.kind = IssueKind::out_of_range,
              .path = {"age"},
-             .reason = "is outside the integer range"},
+             .reason = "must be at most 32767"},
             {.kind = IssueKind::wrong_type,
              .path = {"active"},
              .reason = "must be a boolean"},
@@ -1372,7 +1372,7 @@ TEST_CASE("decoding reports every issue in an object, in declaration order") {
   constexpr std::string_view message =
       "$ contains unknown member \"extra\"\n"
       "$.name must be a string\n"
-      "$.age is outside the integer range\n"
+      "$.age must be at most 32767\n"
       "$.active must be a boolean\n"
       "$.role is not a declared enumerator; must be one of: user, assistant";
   CHECK(decoded.error().message == message);
@@ -1479,7 +1479,7 @@ TEST_CASE("issues inside nested objects, optionals, and arrays carry full paths"
                                        .reason = "is a required member"},
                                       {.kind = IssueKind::out_of_range,
                                        .path = {"home", "zip"},
-                                       .reason = "is outside the integer range"},
+                                       .reason = "must be at least 0"},
                                       {.kind = IssueKind::wrong_type,
                                        .path = {"work", "city"},
                                        .reason = "must be a string"},
@@ -1497,7 +1497,7 @@ TEST_CASE("issues inside nested objects, optionals, and arrays carry full paths"
                                        .reason = "must be a boolean"},
                                   });
   constexpr std::string_view message = "$.home.city is a required member\n"
-                                       "$.home.zip is outside the integer range\n"
+                                       "$.home.zip must be at least 0\n"
                                        "$.work.city must be a string\n"
                                        "$.work.zip must be an integer\n"
                                        "$.scores[1] must be an integer\n"

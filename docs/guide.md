@@ -497,14 +497,12 @@ scrydantic::schema_v<Reading>
 
 (The real string has no whitespace.) The schemas use a portable subset of JSON
 Schema that model APIs accept: objects are closed, optionals and variants use
-`anyOf`, and integers omit their C++ type's machine-width bounds. Signed
-integers emit `{"type":"integer"}` unless `range` sets explicit bounds, and
-unsigned integers emit `"minimum":0` (unless `range` sets a `min` or
-`exclusive_min`) while omitting their type's `maximum`. Machine-width limits
-add prompt noise rather than domain meaning, and 64-bit maxima exceed IEEE-754
-double precision in JavaScript validators; non-negativity for unsigned types
-remains useful domain information, and decoding still strictly enforces every
-C++ integer type's exact representable range.
+`anyOf`, and an integer's schema states only the bounds its `range` sets, plus
+`"minimum":0` for an unsigned type. The type's own bounds are left out: they
+tell a model nothing about the field, and a 64-bit bound is not exactly a
+double, which is how JavaScript reads JSON numbers. Decoding still rejects a
+value its C++ type cannot hold, and the issue names the bound, as in
+`$.count must be at most 65535` for a `std::uint16_t`.
 
 A map is the one open object. Its schema allows any key, and gives the schema
 of every value as `additionalProperties`:

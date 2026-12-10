@@ -619,8 +619,8 @@ inline constexpr transparent_t transparent{};
 /// schema `{"maximum":150,"minimum":0,"type":"integer"}` and rejects 151 with
 /// `$.age must be at most 150`. Where a range sets no lower or no upper bound,
 /// the schema omits that bound, except that an unsigned integer member keeps
-/// `"minimum":0` when no lower bound is set. Decoding still enforces every
-/// integer type's exact representable range.
+/// `"minimum":0` when no lower bound is set. Decoding still holds an integer to
+/// its type's range, and names the type's limit when a value is past it.
 ///
 /// A range sets at least one bound, and at most one of `min` and
 /// `exclusive_min`, and of `max` and `exclusive_max`. Each bound must be exactly a

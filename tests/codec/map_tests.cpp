@@ -462,9 +462,9 @@ TEST_CASE("a map decodes from an object alone, and reports every entry that fail
   const auto failed = decode_text<std::map<std::string, std::uint16_t>>(
       R"({"zed":-1,"amy":70000,"bob":3,"cat":"x"})");
   REQUIRE_FALSE(failed);
-  CHECK(failed.error().model_message == "$.amy is outside the integer range\n"
+  CHECK(failed.error().model_message == "$.amy must be at most 65535\n"
                                         "$.cat must be an integer\n"
-                                        "$.zed is outside the integer range");
+                                        "$.zed must be at least 0");
 }
 
 TEST_CASE("the last of an input's members of one key is the map's entry") {

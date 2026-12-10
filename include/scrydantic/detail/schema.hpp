@@ -100,9 +100,10 @@ consteval void append_typed_schema(std::vector<char>& output,
 
 // An integer emits only author-specified bounds, except that an unsigned
 // integer emits "minimum":0 when no lower bound is set, since non-negativity is
-// domain information. Machine-width limits are omitted from the schema (64-bit
-// maxima also exceed IEEE-754 double precision) while decoding still enforces
-// the C++ type's exact range.
+// domain information. The type's own limits are left out: they are noise in a
+// prompt, and a 64-bit one is not exactly a double, which a JavaScript
+// validator reads it as. Decoding still enforces the C++ type's exact range,
+// and its issue names the limit a value is past (read_integer()).
 consteval void append_integer_schema(std::vector<char>& output,
                                      const std::meta::info type,
                                      schema_keywords keywords) {

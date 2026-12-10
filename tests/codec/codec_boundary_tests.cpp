@@ -70,8 +70,8 @@ template <typename Type> [[nodiscard]] std::string encode_rejection(const Type& 
 TEST_CASE("signed integers decode exactly to their bounds") {
   CHECK(decoded<std::int16_t>("-32768") == std::int16_t{-32768});
   CHECK(decoded<std::int16_t>("32767") == std::int16_t{32767});
-  CHECK(rejection<std::int16_t>("-32769") == "$ is outside the integer range");
-  CHECK(rejection<std::int16_t>("32768") == "$ is outside the integer range");
+  CHECK(rejection<std::int16_t>("-32769") == "$ must be at least -32768");
+  CHECK(rejection<std::int16_t>("32768") == "$ must be at most 32767");
   const auto int16_over = scrydantic::decode<std::int16_t>("32768");
   REQUIRE_FALSE(int16_over);
   REQUIRE(int16_over.error().issues.size() == 1);
@@ -81,15 +81,15 @@ TEST_CASE("signed integers decode exactly to their bounds") {
         std::numeric_limits<std::int32_t>::min());
   CHECK(decoded<std::int32_t>("2147483647") ==
         std::numeric_limits<std::int32_t>::max());
-  CHECK(rejection<std::int32_t>("-2147483649") == "$ is outside the integer range");
-  CHECK(rejection<std::int32_t>("2147483648") == "$ is outside the integer range");
+  CHECK(rejection<std::int32_t>("-2147483649") == "$ must be at least -2147483648");
+  CHECK(rejection<std::int32_t>("2147483648") == "$ must be at most 2147483647");
 
   CHECK(decoded<std::int64_t>("-9223372036854775808") ==
         std::numeric_limits<std::int64_t>::min());
   CHECK(decoded<std::int64_t>("9223372036854775807") ==
         std::numeric_limits<std::int64_t>::max());
   CHECK(rejection<std::int64_t>("9223372036854775808") ==
-        "$ is outside the integer range");
+        "$ must be at most 9223372036854775807");
 }
 
 TEST_CASE("an integer is written without a fraction, an exponent, or a negative zero") {
@@ -108,12 +108,15 @@ TEST_CASE("an integer is written without a fraction, an exponent, or a negative 
 TEST_CASE("unsigned integers decode exactly to their bounds and reject a sign") {
   CHECK(decoded<std::uint16_t>("0") == std::uint16_t{0});
   CHECK(decoded<std::uint16_t>("65535") == std::uint16_t{65535});
-  CHECK(rejection<std::uint16_t>("65536") == "$ is outside the integer range");
-  CHECK(rejection<std::uint16_t>("-1") == "$ is outside the integer range");
+  CHECK(rejection<std::uint16_t>("65536") == "$ must be at most 65535");
+  CHECK(rejection<std::uint16_t>("-1") == "$ must be at least 0");
   const auto uint16_over = scrydantic::decode<std::uint16_t>("65536");
   REQUIRE_FALSE(uint16_over);
   REQUIRE(uint16_over.error().issues.size() == 1);
   CHECK(uint16_over.error().issues[0].kind == scrydantic::IssueKind::out_of_range);
+
+  // The schema leaves the type's limits out, so the issue names them.
+  CHECK(rejection<std::uint64_t>("-1") == "$ must be at least 0");
 
   CHECK(decoded<std::uint64_t>("18446744073709551615") ==
         std::numeric_limits<std::uint64_t>::max());
@@ -126,7 +129,7 @@ TEST_CASE("an integer out of range names its element and member") {
       R"({"fixed":[1,2],"floating":0,"ratio":0,"unit":"celsius",)";
   CHECK(rejection<Reading>(std::string{prefix} +
                            R"("values":[4294967295,4294967296]})") ==
-        "$.values[1] is outside the integer range");
+        "$.values[1] must be at most 4294967295");
   CHECK(rejection<Reading>(std::string{prefix} + R"("values":[1.5]})") ==
         "$.values[0] must be an integer");
   const auto widest =

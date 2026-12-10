@@ -125,12 +125,28 @@ template <typename Type>
   return json_node{here.keep(std::move(*spelled))};
 }
 
+// Why an integer that `Integer` cannot hold is an issue: the end of the type's
+// range that it lies past, in the words a range's issue uses. An integer's
+// schema leaves the type's own ends out, so the issue is where a model learns
+// them.
+template <typename Integer>
+consteval std::string_view integer_limit_reason(const bool lower) {
+  const auto numeric = numeric_type_of(^^Integer);
+  const auto limit = lower ? integer_bound(true, numeric.lowest_magnitude)
+                           : integer_bound(false, numeric.maximum);
+  return static_string((lower ? "must be at least " : "must be at most ") +
+                       bound_text(limit));
+}
+
 template <typename Integer>
 [[nodiscard]] decode_result<Integer> read_integer(const json_node view,
                                                   const decode_cursor& here) {
   const auto narrow = [&here](const auto value) -> decode_result<Integer> {
-    if (!std::in_range<Integer>(value)) {
-      return here.fail(IssueKind::out_of_range, "is outside the integer range");
+    if (std::cmp_less(value, std::numeric_limits<Integer>::min())) {
+      return here.fail(IssueKind::out_of_range, integer_limit_reason<Integer>(true));
+    }
+    if (std::cmp_greater(value, std::numeric_limits<Integer>::max())) {
+      return here.fail(IssueKind::out_of_range, integer_limit_reason<Integer>(false));
     }
     return static_cast<Integer>(value);
   };

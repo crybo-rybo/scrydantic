@@ -312,10 +312,9 @@ TEST_CASE("integer ranges accept their bounds and reject the values past them") 
                                  "violated_constraint $.mixed must be less than 5"});
 
   // The type's own range is still checked first, as its own kind of issue.
-  CHECK(
-      rejection<Ages>(R"({"at_least":4294967296,"inclusive":2.5})") ==
-      std::vector<std::string>{"wrong_type $.inclusive must be an integer",
-                               "out_of_range $.at_least is outside the integer range"});
+  CHECK(rejection<Ages>(R"({"at_least":4294967296,"inclusive":2.5})") ==
+        std::vector<std::string>{"wrong_type $.inclusive must be an integer",
+                                 "out_of_range $.at_least must be at most 4294967295"});
 }
 
 TEST_CASE("floating-point ranges compare the decoded value with the exact bound") {
