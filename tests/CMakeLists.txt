@@ -1096,5 +1096,5 @@ scrydantic_add_compile_fail_test(
 scrydantic_add_compile_fail_test(
   default-on-error-required-parameter
   default_on_error_required_parameter.cpp
-  "scrydantic::bind<^^search_tools>(): search_tools::find has parameter `limit`: is required on input, so scrydantic::default_on_error does not apply to it"
+  "scrydantic::bind<^^search_tools>(): search_tools::find has parameter `limit`: is required on input, so scrydantic::default_on_error does not apply to it; make it a std::optional with scrydantic::skip_null"
 )
