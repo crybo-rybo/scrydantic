@@ -307,7 +307,7 @@ static_assert(
 static_assert(mentions(scrydantic::supported_value_diagnostic<Described>(),
                        "Described::value carries scrydantic::description, which does "
                        "not apply to enumerators; an enumerator takes only "
-                       "scrydantic::name"));
+                       "scrydantic::name and scrydantic::title"));
 // Beside a name, too: the name does not excuse the annotation next to it.
 static_assert(mentions(scrydantic::decodable_diagnostic<Bounded>(),
                        "Bounded::value carries scrydantic::range, which does not "

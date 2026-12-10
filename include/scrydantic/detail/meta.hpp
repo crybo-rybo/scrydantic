@@ -352,23 +352,29 @@ private:
     return {};
   }
 
-  // An enumerator takes scrydantic::name and no other annotation of
-  // Scrydantic's, since nothing reads one there. The test is the namespace the
-  // annotation's type is declared in, not a list of today's annotations, so one
-  // added later is rejected here until an enumerator gives it a meaning.
+  // An enumerator takes scrydantic::name and scrydantic::title and no other
+  // annotation of Scrydantic's, since nothing reads one there. The test is the
+  // namespace the annotation's type is declared in, not a list of today's
+  // annotations, so one added later is rejected here until an enumerator gives
+  // it a meaning.
   static consteval std::string
   check_enumerator_annotations(const std::meta::info enumerator,
                                const std::string& path) {
     if (annotation_count(enumerator, ^^name) > 1) {
       return problem(path, enumerator, "has more than one scrydantic::name annotation");
     }
+    if (annotation_count(enumerator, ^^title) > 1) {
+      return problem(path, enumerator,
+                     "has more than one scrydantic::title annotation");
+    }
     for (const auto annotation : std::meta::annotations_of(enumerator)) {
       const auto own = own_annotation_name(annotation);
-      if (!own.empty() && !annotation_matches(annotation, ^^name)) {
+      if (!own.empty() && !annotation_matches(annotation, ^^name) &&
+          !annotation_matches(annotation, ^^title)) {
         return problem(path, enumerator,
                        "carries " + own +
                            ", which does not apply to enumerators; an enumerator "
-                           "takes only scrydantic::name");
+                           "takes only scrydantic::name and scrydantic::title");
       }
     }
     return {};

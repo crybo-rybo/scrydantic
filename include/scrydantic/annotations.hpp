@@ -158,21 +158,35 @@ template <const std::string_view& View> [[nodiscard]] consteval auto description
   return annotation{typename annotation::view_tag{}, View};
 }
 
-/// Gives the schema of a data member, or of a class, a `title`: a short label
-/// for it, which a generated form or document shows in place of its key.
+/// Gives the schema of a data member, a class, a scoped enum, or an enumerator
+/// a `title`: a short label for it, which a generated form or document shows in
+/// place of its key or raw string value.
 ///
 /// **It is written to the schema only.** Encoding and decoding neither read nor
 /// check it. On a data member the text becomes the `title` of the member's
 /// schema: `[[= scrydantic::title{"Display name"}]] std::string name;` has the
 /// schema `{"title":"Display name","type":"string"}`. On a std::optional member
 /// it titles the engaged value, as a constraint bounds it, and through a
-/// std::indirect the value it owns. On a class, written between the class-key
-/// and the class name, it becomes the `title` of the object schema wherever the
-/// class is written, and of its entry under `$defs` when the class is recursive.
-/// A member of such a class's type that carries a title of its own shows the
-/// member's. Scrydantic never makes a title up from an identifier: a schema has
-/// one only where it is written. A title must not be empty, and a member or a
-/// class has at most one.
+/// std::indirect the value it owns. On a class or scoped enum, written between
+/// the class-key or `enum class` and the name, it becomes the `title` of the
+/// type's schema wherever it is written, and of its entry under `$defs` when a
+/// class is recursive. A member of that type that carries a title of its own
+/// shows the member's.
+///
+/// On an enumerator, written after the identifier,
+/// `value1 [[= scrydantic::title{"First option"}]]`, it labels that enumerator
+/// in the enum's schema. When at least one enumerator of a scoped enum carries
+/// a title, the enum's schema writes `"oneOf"` of `{"const":"...","title":"..."}`
+/// entries (or `{"const":"..."}` for an untitled enumerator) in place of
+/// `"enum"`, keeping `"type":"string"` and any enum-level or member-level
+/// keywords. Directly under a sequence's `"items"` (`std::vector`, `std::array`),
+/// it writes `"anyOf"` in place of `"oneOf"`. The `"const"` string is the
+/// enumerator's JSON name, accounting for scrydantic::name and
+/// scrydantic::rename_all; encoding, decoding, and defaults are unchanged.
+///
+/// Scrydantic never makes a title up from an identifier: a schema has one only
+/// where it is written. A title must not be empty, and a member, class, enum,
+/// or enumerator has at most one.
 /// @tparam Size Character-array extent including the null terminator.
 template <std::size_t Size> struct title : detail::fixed_text<Size> {
   static_assert(Size > 1, "scrydantic::title must not be empty");
@@ -205,10 +219,10 @@ template <std::size_t Size> title(const char (&value)[Size]) -> title<Size>;
 ///
 /// A member or a class may carry several. Two with one key do not compile, and
 /// neither does a key that Scrydantic writes itself in any schema: `type`,
-/// `enum`, `anyOf`, `items`, `properties`, `required`, `additionalProperties`,
-/// `$ref`, `$defs`, `description`, `title`, `default`, and the keywords of the
-/// constraint annotations. Those are what the codec promises, and no annotation
-/// replaces them.
+/// `enum`, `const`, `oneOf`, `anyOf`, `items`, `properties`, `required`,
+/// `additionalProperties`, `$ref`, `$defs`, `description`, `title`, `default`,
+/// and the keywords of the constraint annotations. Those are what the codec
+/// promises, and no annotation replaces them.
 ///
 /// A keyword goes where a scrydantic::title goes. On a std::optional member it
 /// joins the engaged value's schema, as a constraint does, and through a
@@ -304,12 +318,14 @@ inline constexpr deprecated_t deprecated{};
 /// lexical order of these final keys, and two members of one class that end with
 /// the same key are a compile-time error. On an enumerator, where it is written
 /// after the identifier, the name replaces that identifier as the string the
-/// enumerator is in JSON: in encoding, in decoding, in a schema's `enum` list,
-/// and in the reason an unknown string is rejected with. It is how an enum holds
-/// a value that is not a C++ identifier, such as
+/// enumerator is in JSON: in encoding, in decoding, in a schema's `enum` list
+/// (or `const` entry when enumerators carry scrydantic::title), and in the
+/// reason an unknown string is rejected with. It is how an enum holds a value
+/// that is not a C++ identifier, such as
 /// `public_ [[= scrydantic::name{"public"}]]`. Two enumerators of one enum that
-/// end with the same name are a compile-time error, and so is any other
-/// Scrydantic annotation on an enumerator. On a function annotated with
+/// end with the same name are a compile-time error, and so is any Scrydantic
+/// annotation on an enumerator other than scrydantic::name and
+/// scrydantic::title. On a function annotated with
 /// scrydantic::tool it replaces the function's identifier as the tool name
 /// the model sees. Usage: `[[= scrydantic::name{"max_tokens"}]]`.
 /// @tparam Size Character-array extent including the null terminator.

@@ -414,10 +414,10 @@ inline constexpr auto declaration_order_v =
 /// The JSON names of a scoped enum's enumerators, in declaration order.
 ///
 /// Each is the string that encoding writes for the enumerator, that decoding
-/// accepts, and that the schema lists under `enum`: its scrydantic::name
-/// annotation, or else its identifier, as the enum's scrydantic::rename_all
-/// spells it. A type that is not an Encodable enum fails to compile with the
-/// reason.
+/// accepts, and that the schema lists under `enum` or `const`: its
+/// scrydantic::name annotation, or else its identifier, as the enum's
+/// scrydantic::rename_all spells it. A type that is not an Encodable enum fails
+/// to compile with the reason.
 ///
 /// Usage: `for (const std::string_view name : scrydantic::enumerators_v<Unit>)`.
 /// @tparam Enum Scoped enum from the Encodable family.
