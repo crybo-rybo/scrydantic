@@ -169,6 +169,14 @@ public:
   }
   decode_cursor element(std::size_t index) const&& = delete;
 
+  // The same path cursor directed at another report, for a trial decode whose
+  // issues must not reach the enclosing report. Keeps parent_ so depth() still
+  // reflects the nesting from the root.
+  [[nodiscard]] decode_cursor with_report(decode_report& report) const& noexcept {
+    return decode_cursor{&report, parent_, key_, index_};
+  }
+  decode_cursor with_report(decode_report& report) const&& = delete;
+
   // Whether the report is full, so decoding must stop.
   [[nodiscard]] bool stopped() const noexcept { return report_->stopped; }
 

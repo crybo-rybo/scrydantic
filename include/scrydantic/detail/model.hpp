@@ -455,6 +455,25 @@ consteval bool omits_null(const std::meta::info owner, const std::meta::info mem
   return !has_annotation(member, ^^emit_null_t) && has_annotation(owner, ^^skip_null_t);
 }
 
+// Whether default_on_error is written on `member` or on its declaring class.
+consteval bool defaults_on_error(const std::meta::info owner,
+                                 const std::meta::info member) {
+  return has_annotation(member, ^^default_on_error_t) ||
+         has_annotation(owner, ^^default_on_error_t);
+}
+
+// Whether a data member or tool parameter is optional on input on its own:
+// a non-static data member with a default member initializer or covered by
+// skip_null, or a std::optional parameter carrying skip_null.
+consteval bool is_optional_on_input(const std::meta::info member) {
+  if (std::meta::is_nonstatic_data_member(member)) {
+    return std::meta::has_default_member_initializer(member) ||
+           omits_null(std::meta::parent_of(member), member);
+  }
+  return kind_of(value_type_of(member)) == value_kind::optional &&
+         has_annotation(member, ^^skip_null_t);
+}
+
 // Whether a data member is flattened: its class's fields are fields of the
 // object that holds it, and it has no key of its own. The family checks admit
 // the annotation on a member of aggregate type alone, and it is asked here of
@@ -639,6 +658,9 @@ struct field_layout {
   bool omit_null{};
   // Decoding rejects an input without the member.
   bool required{};
+  // Decoding keeps the member's default (or disengaged for omit_null) when
+  // reading its value fails, without reporting an issue.
+  bool default_on_error{};
 
   [[nodiscard]] consteval std::string_view key_view() const noexcept {
     return {key, key_size};
@@ -646,18 +668,21 @@ struct field_layout {
 };
 
 // Class annotations follow the class that declares the member, so a skip_null
-// on a flattened class governs its fields and one on the enclosing class does
-// not. A default member initializer gives a value to the member it is written
-// on, and so to every field under a flattened member: none of them is required.
+// or default_on_error on a flattened class governs its fields and one on the
+// enclosing class does not. A default member initializer gives a value to the
+// member it is written on, and so to every field under a flattened member: none
+// of them is required.
 consteval field_layout field_of(const declared_field& field,
                                 const std::size_t declared_index) {
   const auto key = json_key_of(field.member);
-  const bool omit = omits_null(std::meta::parent_of(field.member), field.member);
+  const auto owner = std::meta::parent_of(field.member);
+  const bool omit = omits_null(owner, field.member);
   const bool defaulted =
       std::meta::has_default_member_initializer(field.member) ||
       std::ranges::any_of(field.path, [](const std::meta::info flattened) {
         return std::meta::has_default_member_initializer(flattened);
       });
+  const bool required = !omit && !defaulted;
   return field_layout{
       .member = field.member,
       .path = std::define_static_array(field.path).data(),
@@ -666,7 +691,8 @@ consteval field_layout field_of(const declared_field& field,
       .key_size = key.size(),
       .declared_index = declared_index,
       .omit_null = omit,
-      .required = !omit && !defaulted,
+      .required = required,
+      .default_on_error = !required && defaults_on_error(owner, field.member),
   };
 }
 

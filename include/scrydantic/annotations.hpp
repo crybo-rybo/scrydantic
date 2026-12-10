@@ -514,6 +514,27 @@ struct ignore_unknown_t {};
 /// producer should send, not everything the decoder tolerates.
 inline constexpr ignore_unknown_t ignore_unknown{};
 
+/// Type of the default_on_error annotation.
+struct default_on_error_t {};
+
+/// Keeps a member's default when decoding its JSON value fails.
+///
+/// Applies to a data member that is optional on input — one with a default
+/// member initializer, or a `std::optional` that scrydantic::skip_null applies
+/// to — and to a class, where it covers every member of the class that is
+/// optional on input while leaving required members strict.
+///
+/// When a covered member is present in the JSON input, decoding reads it as
+/// usual; if decoding fails for any reason (wrong JSON kind, out-of-range
+/// number, failed constraint, failed validator, or any issue inside a nested
+/// value), the member keeps its default — or stays disengaged for a skip_null
+/// `std::optional` — and no issue is reported. An absent member keeps its
+/// default and `null` disengages a `std::optional`, as without the annotation;
+/// on any other member `null` fails to decode, so the member keeps its default.
+/// Encoding and generated schemas do not change: like scrydantic::ignore_unknown,
+/// this says what the decoder tolerates, not what a producer should send.
+inline constexpr default_on_error_t default_on_error{};
+
 /// Type of the flatten annotation.
 struct flatten_t {};
 
