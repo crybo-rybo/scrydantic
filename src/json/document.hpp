@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <new>
 #include <optional>
 #include <scrydantic/detail/json_text.hpp>
@@ -155,6 +156,96 @@ struct Member {
   std::string_view key{};
   Value value{};
 };
+
+// The accessors are defined here, where every reader of a document sees them,
+// so that the parser, the writer, and the reflected decoder's json_node inline
+// them rather than calling one for each value they look at.
+
+inline JsonKind Value::kind() const noexcept {
+  constexpr std::uint64_t kind_mask = (std::uint64_t{1} << kind_bits) - 1U;
+  return static_cast<JsonKind>(meta_ & kind_mask);
+}
+
+inline bool Value::is_null() const noexcept { return kind() == JsonKind::null; }
+
+inline std::optional<bool> Value::boolean() const noexcept {
+  if (kind() != JsonKind::boolean) {
+    return std::nullopt;
+  }
+  return payload_.boolean;
+}
+
+inline std::optional<std::int64_t> Value::integer() const noexcept {
+  switch (kind()) {
+  case JsonKind::signed_integer:
+    return payload_.signed_integer;
+  case JsonKind::unsigned_integer:
+    if (payload_.unsigned_integer <=
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+      return static_cast<std::int64_t>(payload_.unsigned_integer);
+    }
+    return std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
+inline std::optional<std::int64_t> Value::signed_integer() const noexcept {
+  if (kind() != JsonKind::signed_integer) {
+    return std::nullopt;
+  }
+  return payload_.signed_integer;
+}
+
+inline std::optional<std::uint64_t> Value::unsigned_integer() const noexcept {
+  if (kind() != JsonKind::unsigned_integer) {
+    return std::nullopt;
+  }
+  return payload_.unsigned_integer;
+}
+
+inline std::optional<double> Value::number() const noexcept {
+  switch (kind()) {
+  case JsonKind::number:
+    return payload_.number;
+  case JsonKind::unsigned_integer:
+    return static_cast<double>(payload_.unsigned_integer);
+  case JsonKind::signed_integer:
+    return static_cast<double>(payload_.signed_integer);
+  default:
+    return std::nullopt;
+  }
+}
+
+inline std::optional<std::string_view> Value::string() const noexcept {
+  if (kind() != JsonKind::string) {
+    return std::nullopt;
+  }
+  return std::string_view{payload_.text, extent()};
+}
+
+inline Array Value::elements() const noexcept {
+  if (kind() != JsonKind::array) {
+    return {};
+  }
+  return {payload_.elements, extent()};
+}
+
+inline Object Value::members() const noexcept {
+  if (kind() != JsonKind::object) {
+    return {};
+  }
+  return {payload_.members, extent()};
+}
+
+inline std::size_t Value::size() const noexcept {
+  const JsonKind held = kind();
+  return held == JsonKind::array || held == JsonKind::object ? extent() : 0;
+}
+
+inline std::string_view Value::source() const noexcept {
+  return source_.empty() ? std::string_view{"null"} : source_;
+}
 
 // The memory that a document's values point into: the text of its strings and
 // the contents of its containers. It hands out pieces of chunks that it never

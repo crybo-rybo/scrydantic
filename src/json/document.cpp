@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <compare>
 #include <cstddef>
@@ -127,8 +128,13 @@ struct Discard {};
 }
 
 // String bodies are scanned eight bytes at a time until a word holds a byte
-// that needs a closer look. The byte-wise tests are the exact "has less than"
-// and "has zero" word tricks, valid for bounds up to 0x80.
+// that needs a closer look, and the scan then goes straight to that byte. The
+// byte-wise tests are the "has less than" and "has zero" word tricks, valid for
+// bounds up to 0x80: each sets the high bit of every byte that passes the test,
+// and may also set it in a byte above one that does, where the subtraction
+// borrowed. So whether any bit is set is exact, and so is the lowest set bit,
+// which is the first byte in memory order because load_word() reads the bytes
+// in little-endian order whatever the machine's.
 constexpr std::size_t word_size = sizeof(std::uint64_t);
 constexpr std::uint64_t byte_ones = 0x0101010101010101U;
 constexpr std::uint64_t byte_highs = 0x8080808080808080U;
@@ -136,6 +142,9 @@ constexpr std::uint64_t byte_highs = 0x8080808080808080U;
 [[nodiscard]] std::uint64_t load_word(const char* bytes) noexcept {
   std::uint64_t word = 0;
   std::memcpy(&word, bytes, word_size);
+  if constexpr (std::endian::native == std::endian::big) {
+    word = std::byteswap(word);
+  }
   return word;
 }
 
@@ -149,15 +158,25 @@ constexpr std::uint64_t byte_highs = 0x8080808080808080U;
   return bytes_below(word ^ (byte_ones * byte), 1U);
 }
 
-// A control character, a quote, or a backslash: what quoting must escape.
-[[nodiscard]] constexpr bool word_needs_escape(const std::uint64_t word) noexcept {
-  return (bytes_below(word, 0x20U) | bytes_equal(word, '"') |
-          bytes_equal(word, '\\')) != 0;
+// The bytes of `word` that quoting must escape: a control character, a quote,
+// or a backslash.
+[[nodiscard]] constexpr std::uint64_t escaped_bytes(const std::uint64_t word) noexcept {
+  return bytes_below(word, 0x20U) | bytes_equal(word, '"') | bytes_equal(word, '\\');
 }
 
-// Eight bytes a string body may hold as they are: ASCII needing no escape.
-[[nodiscard]] constexpr bool word_is_plain(const std::uint64_t word) noexcept {
-  return (word & byte_highs) == 0 && !word_needs_escape(word);
+// The bytes of `word` that a string body may not hold as they are: those that
+// need an escape, and every byte from 0x80 up, which starts or continues a
+// UTF-8 sequence. Zero for eight bytes of ASCII needing no escape.
+[[nodiscard]] constexpr std::uint64_t
+non_plain_bytes(const std::uint64_t word) noexcept {
+  return (word & byte_highs) | escaped_bytes(word);
+}
+
+// How many bytes of a word come before the first that `flagged` marks, which
+// must mark at least one.
+[[nodiscard]] constexpr std::size_t
+first_flagged(const std::uint64_t flagged) noexcept {
+  return static_cast<std::size_t>(std::countr_zero(flagged)) / 8U;
 }
 
 // The first chunk of the arena of a document parsed from `size` bytes of text.
@@ -587,9 +606,14 @@ private:
     const char* run = cursor_;
     bool escaped = false;
     while (cursor_ != end_) {
-      if (remaining() >= word_size && word_is_plain(load_word(cursor_))) {
-        cursor_ += word_size;
-        continue;
+      if (remaining() >= word_size) {
+        const std::uint64_t flagged = non_plain_bytes(load_word(cursor_));
+        if (flagged == 0) {
+          cursor_ += word_size;
+          continue;
+        }
+        // The bytes before the first that needs a look are plain.
+        cursor_ += first_flagged(flagged);
       }
       const auto byte = static_cast<unsigned char>(*cursor_);
       if (byte == '"') {
@@ -964,120 +988,38 @@ void write_object(const Object members, std::string& output) {
   output.push_back('}');
 }
 
-void write_scalar(const Value& value, std::string& output) {
-  // Integers before number(), which reports them too.
-  if (const auto flag = value.boolean()) {
-    output.append(*flag ? "true" : "false");
-  } else if (const auto negative = value.signed_integer()) {
-    append_integer(output, *negative);
-  } else if (const auto natural = value.unsigned_integer()) {
-    append_integer(output, *natural);
-  } else if (const auto number = value.number()) {
-    append_double(output, *number);
-  } else if (const auto text = value.string()) {
-    append_quoted(output, *text);
-  } else {
-    output.append("null");
-  }
-}
-
+// Each case reads the payload of the kind it is for, which is present; the
+// accessors are inline, so value_or() costs nothing over a dereference.
 void write_value(const Value& value, std::string& output) {
   switch (value.kind()) {
+  case JsonKind::null:
+    output.append("null");
+    break;
+  case JsonKind::boolean:
+    output.append(value.boolean().value_or(false) ? "true" : "false");
+    break;
+  case JsonKind::signed_integer:
+    append_integer(output, value.signed_integer().value_or(0));
+    break;
+  case JsonKind::unsigned_integer:
+    append_integer(output, value.unsigned_integer().value_or(0U));
+    break;
+  case JsonKind::number:
+    append_double(output, value.number().value_or(0.0));
+    break;
+  case JsonKind::string:
+    append_quoted(output, value.string().value_or(std::string_view{}));
+    break;
   case JsonKind::array:
     write_array(value.elements(), output);
     break;
   case JsonKind::object:
     write_object(value.members(), output);
     break;
-  default:
-    write_scalar(value, output);
-    break;
   }
 }
 
 } // namespace
-
-JsonKind Value::kind() const noexcept {
-  constexpr std::uint64_t kind_mask = (std::uint64_t{1} << kind_bits) - 1U;
-  return static_cast<JsonKind>(meta_ & kind_mask);
-}
-
-bool Value::is_null() const noexcept { return kind() == JsonKind::null; }
-
-std::optional<bool> Value::boolean() const noexcept {
-  if (kind() != JsonKind::boolean) {
-    return std::nullopt;
-  }
-  return payload_.boolean;
-}
-
-std::optional<std::int64_t> Value::integer() const noexcept {
-  switch (kind()) {
-  case JsonKind::signed_integer:
-    return payload_.signed_integer;
-  case JsonKind::unsigned_integer:
-    if (payload_.unsigned_integer <=
-        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-      return static_cast<std::int64_t>(payload_.unsigned_integer);
-    }
-    return std::nullopt;
-  default:
-    return std::nullopt;
-  }
-}
-
-std::optional<std::int64_t> Value::signed_integer() const noexcept {
-  if (kind() != JsonKind::signed_integer) {
-    return std::nullopt;
-  }
-  return payload_.signed_integer;
-}
-
-std::optional<std::uint64_t> Value::unsigned_integer() const noexcept {
-  if (kind() != JsonKind::unsigned_integer) {
-    return std::nullopt;
-  }
-  return payload_.unsigned_integer;
-}
-
-std::optional<double> Value::number() const noexcept {
-  switch (kind()) {
-  case JsonKind::number:
-    return payload_.number;
-  case JsonKind::unsigned_integer:
-    return static_cast<double>(payload_.unsigned_integer);
-  case JsonKind::signed_integer:
-    return static_cast<double>(payload_.signed_integer);
-  default:
-    return std::nullopt;
-  }
-}
-
-std::optional<std::string_view> Value::string() const noexcept {
-  if (kind() != JsonKind::string) {
-    return std::nullopt;
-  }
-  return std::string_view{payload_.text, extent()};
-}
-
-Array Value::elements() const noexcept {
-  if (kind() != JsonKind::array) {
-    return {};
-  }
-  return {payload_.elements, extent()};
-}
-
-Object Value::members() const noexcept {
-  if (kind() != JsonKind::object) {
-    return {};
-  }
-  return {payload_.members, extent()};
-}
-
-std::size_t Value::size() const noexcept {
-  const JsonKind held = kind();
-  return held == JsonKind::array || held == JsonKind::object ? extent() : 0;
-}
 
 const Value* Value::find(const std::string_view key) const noexcept {
   const Object all = members();
@@ -1086,10 +1028,6 @@ const Value* Value::find(const std::string_view key) const noexcept {
     return nullptr;
   }
   return &found->value;
-}
-
-std::string_view Value::source() const noexcept {
-  return source_.empty() ? std::string_view{"null"} : source_;
 }
 
 std::expected<Document, Rejection> parse(const std::string_view text) {
@@ -1179,6 +1117,11 @@ void write(const Value& value, std::string& output) { write_value(value, output)
 
 std::string write(const Value& value) {
   std::string output{};
+  // Canonical text is no longer than the value's source, which it drops the
+  // whitespace and redundant escapes of, unless it respells a number at more
+  // length, as 1e2 is respelled 100. So it is written with no reallocation in
+  // all but that case.
+  output.reserve(value.source().size());
   write_value(value, output);
   return output;
 }
@@ -1188,17 +1131,20 @@ void append_quoted(std::string& output, const std::string_view text) {
   const auto* run = text.data();
   const auto* const end = text.data() + text.size();
   for (const auto* cursor = run; cursor != end;) {
-    if (std::cmp_greater_equal(end - cursor, word_size) &&
-        !word_needs_escape(load_word(cursor))) {
-      cursor += word_size;
+    if (std::cmp_greater_equal(end - cursor, word_size)) {
+      const std::uint64_t flagged = escaped_bytes(load_word(cursor));
+      if (flagged == 0) {
+        cursor += word_size;
+        continue;
+      }
+      cursor += first_flagged(flagged);
+    } else if (!needs_escape(*cursor)) {
+      ++cursor;
       continue;
     }
-    if (needs_escape(*cursor)) {
-      output.append(run, cursor);
-      append_escape(output, static_cast<unsigned char>(*cursor));
-      run = cursor + 1;
-    }
-    ++cursor;
+    output.append(run, cursor);
+    append_escape(output, static_cast<unsigned char>(*cursor));
+    run = ++cursor;
   }
   output.append(run, end);
   output.push_back('"');
@@ -1210,10 +1156,13 @@ bool append_quoted_utf8(std::string& output, const std::string_view text) {
   const auto* run = text.data();
   const auto* const end = text.data() + text.size();
   for (const auto* cursor = run; cursor != end;) {
-    if (std::cmp_greater_equal(end - cursor, word_size) &&
-        word_is_plain(load_word(cursor))) {
-      cursor += word_size;
-      continue;
+    if (std::cmp_greater_equal(end - cursor, word_size)) {
+      const std::uint64_t flagged = non_plain_bytes(load_word(cursor));
+      if (flagged == 0) {
+        cursor += word_size;
+        continue;
+      }
+      cursor += first_flagged(flagged);
     }
     const auto byte = static_cast<unsigned char>(*cursor);
     if (byte >= 0x80U) {

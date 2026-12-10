@@ -7,6 +7,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <meta>
 #include <optional>
@@ -570,17 +571,22 @@ template <typename Type, bool Tagged>
   std::size_t position = 0;
   [[maybe_unused]] std::size_t slot = 0;
   template for (constexpr field_layout field : field_layouts_v<Type>) {
+    constexpr std::string_view field_key = field.key_view();
     // A member whose key sorts before this field's is no field's: every field
     // before this one has already met the keys up to its own.
     for (; position < size; ++position) {
       const std::string_view key = view.key_at(position);
-      const auto order = key <=> field.key_view();
-      if (std::is_gt(order)) {
-        break;
-      }
-      if (std::is_eq(order)) {
+      // An object usually holds the field next, so its key is tested for first:
+      // a comparison with a key of known length, which GCC inlines, where the
+      // ordering calls memcmp.
+      if (key.size() == field_key.size() &&
+          (field_key.empty() ||
+           std::memcmp(key.data(), field_key.data(), field_key.size()) == 0)) {
         found[slot] = view.value_at(position);
         ++position;
+        break;
+      }
+      if (key > field_key) {
         break;
       }
       undeclared(key);

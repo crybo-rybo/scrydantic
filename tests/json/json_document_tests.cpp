@@ -344,3 +344,52 @@ TEST_CASE("json quoting escapes only what JSON requires") {
   CHECK(appended == R"(x"y")");
   CHECK(canonical("\"\\u001f\\u007f\\/\"") == "\"\\u001F\x7f/\"");
 }
+
+// Strings are scanned a word at a time, and the scan goes straight to the first
+// byte in the word that needs a look. That byte may stand at any offset, with
+// plain bytes before it and more after, which the borrow of the word tricks
+// can make look special too: a space after a control character is one.
+TEST_CASE("json strings find the byte that needs a look at any offset in a word") {
+  constexpr std::size_t word = 8;
+  for (std::size_t offset = 0; offset < (2 * word) + 1; ++offset) {
+    INFO("offset " << offset);
+    const std::string before(offset, 'a');
+    const std::string after(2 * word, ' ');
+
+    // An escaped quote, backslash, and line feed are decoded where they stand.
+    const auto document = parse_ok('"' + before + R"(\"\\\n)" + after + '"');
+    CHECK(document.string() == before + "\"\\\n" + after);
+    CHECK(json::write(document) == '"' + before + R"(\"\\\n)" + after + '"');
+
+    // UTF-8 passes through, and the scan goes on with plain bytes after it.
+    const std::string accented = before + "\xC3\xA9" + after;
+    CHECK(parse_ok('"' + accented + '"').string() == accented);
+    std::string checked{};
+    CHECK(json::append_quoted_utf8(checked, accented));
+    CHECK(checked == '"' + accented + '"');
+
+    // A raw control character, invalid UTF-8, and the closing quote are found
+    // at their own byte, and the parser and the validator agree.
+    const std::string control = '"' + before + '\x01' + after + '"';
+    REQUIRE(rejected(control));
+    CHECK(
+        json::diagnose(control) ==
+        json::Rejection{.fault = json::Fault::control_character, .offset = 1 + offset});
+    const std::string invalid = '"' + before + '\xFF' + after + '"';
+    REQUIRE(rejected(invalid));
+    CHECK(json::diagnose(invalid) ==
+          json::Rejection{.fault = json::Fault::invalid_utf8, .offset = 1 + offset});
+    std::string unchanged{"x"};
+    CHECK_FALSE(json::append_quoted_utf8(unchanged, before + '\xFF' + after));
+    CHECK(unchanged == "x");
+    const std::string ended = '[' + ('"' + before + '"') + ',' + '"' + after + "\"]";
+    CHECK(canonical(ended) == ended);
+
+    // Quoting escapes the control character and keeps the space after it.
+    CHECK(json::quote(before + '\x01' + after) ==
+          '"' + before + "\\u0001" + after + '"');
+    std::string quoted{};
+    CHECK(json::append_quoted_utf8(quoted, before + "\x1f\"" + after));
+    CHECK(quoted == '"' + before + "\\u001F\\\"" + after + '"');
+  }
+}
