@@ -189,6 +189,10 @@ consteval void append_enum_schema(std::vector<char>& output, const std::meta::in
                                   schema_keywords keywords,
                                   const bool in_sequence_items = false) {
   append_type_keywords(keywords, type);
+  // A titled enum takes the shapes that MCP elicitation forms name for titled
+  // single and multiple choice: "oneOf" for a value and "anyOf" directly under
+  // a sequence's "items". MCP's multi-select "items" has no "type"; keeping
+  // "type":"string" there says more and is still valid JSON Schema.
   if (has_titled_enumerators(type)) {
     keywords.push_back(written_keyword(in_sequence_items ? "anyOf" : "oneOf",
                                        [type](std::vector<char>& entries) {

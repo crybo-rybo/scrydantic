@@ -277,6 +277,13 @@ scrydantic::schema_v<Choice>;
 //  "required":["many","one"],"type":"object"}
 ```
 
+These are the titled single-select and multi-select enum schemas of MCP
+elicitation forms, with a `"type":"string"` under `"items"` that MCP's
+multi-select shape leaves out and JSON Schema allows. MCP also requires a
+`title` on every entry, so for an MCP form give every enumerator a title: an
+untitled one's `{"const":"..."}` entry is valid JSON Schema but not a valid MCP
+entry.
+
 The `"const"` string is the enumerator's JSON name (`name` or `rename_all`
 still apply), and encoding, decoding, defaults, `enumerators_v`,
 `enumerator_name`, and `enumerator_named` are unchanged. Two enumerators of one
@@ -568,7 +575,8 @@ member's own sits beside the `$ref`.
 enumerator's entry a `title`: a label that a form or generated documentation
 shows. Scrydantic never makes one up from an identifier. On an enumerator it
 switches the enum's schema from `"enum"` to `"oneOf"` for a single value or
-`"anyOf"` under `"items"` for a sequence; see [Enumerators](#annotations).
+`"anyOf"` under `"items"` for a sequence; see **Enumerators** under
+[Annotations](#annotations).
 
 ```cpp
 struct [[= scrydantic::title{"Postal address"}]] Address {
