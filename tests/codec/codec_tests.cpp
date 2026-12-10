@@ -432,29 +432,44 @@ static_assert(
 
 static_assert(
     scrydantic::schema_v<Edge> ==
-    R"({"anyOf":[{"additionalProperties":false,"properties":{"type":{"enum":["empty"],"type":"string"}},"required":["type"],"type":"object"},{"additionalProperties":false,"properties":{"type":{"enum":["late"],"type":"string"},"zulu":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["type"],"type":"object"}]})");
+    R"({"anyOf":[{"additionalProperties":false,"properties":{"type":{"enum":["empty"],"type":"string"}},"required":["type"],"type":"object"},{"additionalProperties":false,"properties":{"type":{"enum":["late"],"type":"string"},"zulu":{"default":0,"type":"integer"}},"required":["type"],"type":"object"}]})");
 
 static_assert(
     scrydantic::schema_v<Renamed> ==
-    R"({"additionalProperties":false,"properties":{"a_first":{"description":"Sorted by its key","type":"string"},"max_tokens":{"default":0,"maximum":4294967295,"minimum":0,"type":"integer"}},"required":["a_first"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"a_first":{"description":"Sorted by its key","type":"string"},"max_tokens":{"default":0,"minimum":0,"type":"integer"}},"required":["a_first"],"type":"object"})");
 
 // A skip_null member may be absent, so only the emit_null one stays required.
 static_assert(
     scrydantic::schema_v<Sparse> ==
-    R"({"additionalProperties":false,"properties":{"absent":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"null"}]},"explicit_null":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"null"}]},"initialized":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"null"}]},"plain":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["explicit_null"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"absent":{"anyOf":[{"type":"integer"},{"type":"null"}]},"explicit_null":{"anyOf":[{"type":"integer"},{"type":"null"}]},"initialized":{"anyOf":[{"type":"integer"},{"type":"null"}]},"plain":{"default":0,"type":"integer"}},"required":["explicit_null"],"type":"object"})");
 
 // Lenient decoding does not open the schema: it describes what a producer sends.
 static_assert(
     scrydantic::schema_v<LenientInner> ==
-    R"({"additionalProperties":false,"properties":{"kept":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"kept":{"default":0,"type":"integer"}},"required":[],"type":"object"})");
 
+// Signed integers omit machine-width bounds; unsigned integers emit only
+// "minimum":0 (omitting their type's maximum).
+static_assert(scrydantic::schema_v<short> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<int> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<long> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<long long> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<std::int16_t> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<std::int32_t> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<std::int64_t> == R"({"type":"integer"})");
+static_assert(scrydantic::schema_v<unsigned short> ==
+              R"({"minimum":0,"type":"integer"})");
+static_assert(scrydantic::schema_v<unsigned> == R"({"minimum":0,"type":"integer"})");
+static_assert(scrydantic::schema_v<unsigned long> ==
+              R"({"minimum":0,"type":"integer"})");
+static_assert(scrydantic::schema_v<unsigned long long> ==
+              R"({"minimum":0,"type":"integer"})");
+static_assert(scrydantic::schema_v<std::uint16_t> ==
+              R"({"minimum":0,"type":"integer"})");
+static_assert(scrydantic::schema_v<std::uint32_t> ==
+              R"({"minimum":0,"type":"integer"})");
 static_assert(scrydantic::schema_v<std::uint64_t> ==
-              R"({"maximum":18446744073709551615,"minimum":0,"type":"integer"})");
-static_assert(
-    scrydantic::schema_v<std::int64_t> ==
-    R"({"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"})");
-static_assert(scrydantic::schema_v<std::int16_t> ==
-              R"({"maximum":32767,"minimum":-32768,"type":"integer"})");
+              R"({"minimum":0,"type":"integer"})");
 
 // ---- Runtime -----------------------------------------------------------------
 
@@ -543,7 +558,7 @@ TEST_CASE("name annotations replace keys in encoding decoding and errors") {
 
   rejected = decode_text<Renamed>(R"({"a_first":"y","max_tokens":-1})");
   REQUIRE_FALSE(rejected);
-  CHECK(rejected.error().message == "$.max_tokens is outside the integer range");
+  CHECK(rejected.error().message == "$.max_tokens must be at least 0");
 
   rejected = decode_text<Renamed>(R"({"max_tokens":1})");
   REQUIRE_FALSE(rejected);
@@ -1346,7 +1361,7 @@ TEST_CASE("decoding reports every issue in an object, in declaration order") {
              .reason = "must be a string"},
             {.kind = IssueKind::out_of_range,
              .path = {"age"},
-             .reason = "is outside the integer range"},
+             .reason = "must be at most 32767"},
             {.kind = IssueKind::wrong_type,
              .path = {"active"},
              .reason = "must be a boolean"},
@@ -1357,7 +1372,7 @@ TEST_CASE("decoding reports every issue in an object, in declaration order") {
   constexpr std::string_view message =
       "$ contains unknown member \"extra\"\n"
       "$.name must be a string\n"
-      "$.age is outside the integer range\n"
+      "$.age must be at most 32767\n"
       "$.active must be a boolean\n"
       "$.role is not a declared enumerator; must be one of: user, assistant";
   CHECK(decoded.error().message == message);
@@ -1464,7 +1479,7 @@ TEST_CASE("issues inside nested objects, optionals, and arrays carry full paths"
                                        .reason = "is a required member"},
                                       {.kind = IssueKind::out_of_range,
                                        .path = {"home", "zip"},
-                                       .reason = "is outside the integer range"},
+                                       .reason = "must be at least 0"},
                                       {.kind = IssueKind::wrong_type,
                                        .path = {"work", "city"},
                                        .reason = "must be a string"},
@@ -1482,7 +1497,7 @@ TEST_CASE("issues inside nested objects, optionals, and arrays carry full paths"
                                        .reason = "must be a boolean"},
                                   });
   constexpr std::string_view message = "$.home.city is a required member\n"
-                                       "$.home.zip is outside the integer range\n"
+                                       "$.home.zip must be at least 0\n"
                                        "$.work.city must be a string\n"
                                        "$.work.zip must be an integer\n"
                                        "$.scores[1] must be an integer\n"
@@ -1849,7 +1864,7 @@ static_assert(mentions(scrydantic::decodable_diagnostic<Bound>(),
 static_assert(scrydantic::schema_v<Boxed> == scrydantic::schema_v<Unboxed>);
 static_assert(
     scrydantic::schema_v<Pooled> ==
-    R"({"additionalProperties":false,"properties":{"value":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["value"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"value":{"type":"integer"}},"required":["value"],"type":"object"})");
 
 TEST_CASE("std::indirect encodes and decodes as the value it owns") {
   const Boxed boxed{
@@ -2309,12 +2324,12 @@ static_assert(scrydantic::schema_v<std::indirect<recursive::Category>> ==
 
 static_assert(
     scrydantic::schema_v<recursive::Chain> ==
-    R"({"additionalProperties":false,"properties":{"next":{"anyOf":[{"$ref":"#"},{"type":"null"}]},"value":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"next":{"anyOf":[{"$ref":"#"},{"type":"null"}]},"value":{"default":0,"type":"integer"}},"required":[],"type":"object"})");
 
 // Below a root that is not recursive, the same type is a definition.
 static_assert(
     scrydantic::schema_v<std::vector<recursive::Chain>> ==
-    R"({"$defs":{"recursive.Chain":{"additionalProperties":false,"properties":{"next":{"anyOf":[{"$ref":"#/$defs/recursive.Chain"},{"type":"null"}]},"value":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"}},"items":{"$ref":"#/$defs/recursive.Chain"},"type":"array"})");
+    R"({"$defs":{"recursive.Chain":{"additionalProperties":false,"properties":{"next":{"anyOf":[{"$ref":"#/$defs/recursive.Chain"},{"type":"null"}]},"value":{"default":0,"type":"integer"}},"required":[],"type":"object"}},"items":{"$ref":"#/$defs/recursive.Chain"},"type":"array"})");
 
 static_assert(
     scrydantic::schema_v<recursive::Team> ==
@@ -2332,7 +2347,7 @@ static_assert(
 
 static_assert(
     scrydantic::schema_v<recursive::Forest> ==
-    R"({"$defs":{"recursive.Node-int32":{"additionalProperties":false,"properties":{"children":{"items":{"$ref":"#/$defs/recursive.Node-int32"},"type":"array"},"value":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["children"],"type":"object"},"recursive.Node-string":{"additionalProperties":false,"properties":{"children":{"items":{"$ref":"#/$defs/recursive.Node-string"},"type":"array"},"value":{"default":"","type":"string"}},"required":["children"],"type":"object"}},"additionalProperties":false,"properties":{"numbers":{"items":{"$ref":"#/$defs/recursive.Node-int32"},"type":"array"},"words":{"anyOf":[{"$ref":"#/$defs/recursive.Node-string"},{"type":"null"}]}},"required":["numbers","words"],"type":"object"})");
+    R"({"$defs":{"recursive.Node-int32":{"additionalProperties":false,"properties":{"children":{"items":{"$ref":"#/$defs/recursive.Node-int32"},"type":"array"},"value":{"default":0,"type":"integer"}},"required":["children"],"type":"object"},"recursive.Node-string":{"additionalProperties":false,"properties":{"children":{"items":{"$ref":"#/$defs/recursive.Node-string"},"type":"array"},"value":{"default":"","type":"string"}},"required":["children"],"type":"object"}},"additionalProperties":false,"properties":{"numbers":{"items":{"$ref":"#/$defs/recursive.Node-int32"},"type":"array"},"words":{"anyOf":[{"$ref":"#/$defs/recursive.Node-string"},{"type":"null"}]}},"required":["numbers","words"],"type":"object"})");
 
 static_assert(
     scrydantic::schema_v<recursive::Shelves> ==

@@ -191,13 +191,12 @@ TEST_CASE("name, title, length, pattern, and multiple_of apply to a parameter") 
   const auto tools = scrydantic::bind<^^catalog::shelf>();
   REQUIRE(tools.size() == 1);
   const auto& shelf = tools[0].invoke;
-  CHECK(
-      tools[0].input_schema.text ==
-      R"({"additionalProperties":false,"properties":{)"
-      R"("aisle":{"maxLength":8,"minLength":2,"pattern":"^[a-z]+$","type":"string"},)"
-      R"("page_size":{"maximum":2147483647,"minimum":-2147483648,"multipleOf":2,"type":"integer"},)"
-      R"("shelf-id":{"title":"Shelf","type":"string"}},)"
-      R"("required":["aisle","page_size","shelf-id"],"type":"object"})");
+  CHECK(tools[0].input_schema.text ==
+        R"({"additionalProperties":false,"properties":{)"
+        R"("aisle":{"maxLength":8,"minLength":2,"pattern":"^[a-z]+$","type":"string"},)"
+        R"("page_size":{"multipleOf":2,"type":"integer"},)"
+        R"("shelf-id":{"title":"Shelf","type":"string"}},)"
+        R"("required":["aisle","page_size","shelf-id"],"type":"object"})");
   CHECK(shelf(json(R"({"shelf-id":"s1","aisle":"north","page_size":4})"))->text ==
         R"("s1:north:4")");
 
@@ -264,7 +263,7 @@ TEST_CASE("annotated values follow a context parameter") {
   CHECK(
       tools[0].input_schema.text ==
       R"({"additionalProperties":false,"properties":{)"
-      R"("days":{"description":"Days until it is due","maximum":2147483647,"minimum":1,"type":"integer"}},)"
+      R"("days":{"description":"Days until it is due","minimum":1,"type":"integer"}},)"
       R"("required":["days"],"type":"object"})");
   const Reader reader{.name = "ada"};
   CHECK(tools[0].invoke(reader, json(R"({"days":7})"))->text == R"("ada:7")");
@@ -275,11 +274,10 @@ TEST_CASE("annotated values follow a context parameter") {
 TEST_CASE("annotations on any declaration of a function reach its parameters") {
   const auto tools = scrydantic::bind<^^catalog::renew>();
   REQUIRE(tools.size() == 1);
-  CHECK(
-      tools[0].input_schema.text ==
-      R"({"additionalProperties":false,"properties":{)"
-      R"("times":{"description":"How many times","maximum":3,"minimum":-2147483648,"type":"integer"}},)"
-      R"("required":["times"],"type":"object"})");
+  CHECK(tools[0].input_schema.text ==
+        R"({"additionalProperties":false,"properties":{)"
+        R"("times":{"description":"How many times","maximum":3,"type":"integer"}},)"
+        R"("required":["times"],"type":"object"})");
   CHECK(model_message(tools[0].invoke(json(R"({"times":4})"))) ==
         "$.times must be at most 3");
 }
@@ -317,7 +315,7 @@ TEST_CASE("the argument object of any function carries its parameters' annotatio
   using Arguments = scrydantic::arguments_t<^^ledger::charge>;
   static constexpr std::string_view schema = scrydantic::input_schema_v<Arguments>;
   CHECK(schema == R"({"additionalProperties":false,"properties":{)"
-                  R"("amount":{"maximum":2147483647,"minimum":0,"type":"integer"},)"
+                  R"("amount":{"minimum":0,"type":"integer"},)"
                   R"("memo":{"type":"string"}},)"
                   R"("required":["amount","memo"],"type":"object"})");
 

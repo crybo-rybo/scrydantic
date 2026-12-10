@@ -234,12 +234,11 @@ template <typename Type>
 } // namespace
 
 // A validator adds nothing to the schema: it is no part of the contract.
-static_assert(
-    scrydantic::schema_v<Trip> ==
-    R"({"additionalProperties":false,"properties":{"from":{"type":"string"},)"
-    R"("passengers":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,)"
-    R"("type":"integer"},{"type":"null"}]},"to":{"maxLength":4,"type":"string"}},)"
-    R"("required":["from","passengers","to"],"type":"object"})");
+static_assert(scrydantic::schema_v<Trip> ==
+              R"({"additionalProperties":false,"properties":{"from":{"type":"string"},)"
+              R"("passengers":{"anyOf":[{"type":"integer"},{"type":"null"}]},)"
+              R"("to":{"maxLength":4,"type":"string"}},)"
+              R"("required":["from","passengers","to"],"type":"object"})");
 
 TEST_CASE("a field validator's rejection is an issue in the model's words") {
   CHECK(decode_text<Trip>(R"({"from":"Oslo","passengers":2,"to":"Lima"})"));

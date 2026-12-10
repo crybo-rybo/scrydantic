@@ -85,7 +85,7 @@ static_assert(scrydantic::schema_v<Access> ==
               R"({"enum":["public","private","internal"],"type":"string"})");
 static_assert(
     scrydantic::schema_v<Envelope> ==
-    R"({"additionalProperties":false,"properties":{"id":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"version":{"enum":["2.0"],"type":"string"}},"required":["version"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"id":{"default":0,"type":"integer"},"version":{"enum":["2.0"],"type":"string"}},"required":["version"],"type":"object"})");
 static_assert(
     scrydantic::schema_v<Request> ==
     R"({"additionalProperties":false,"properties":{"allowed":{"items":{"enum":["tools/call","other"],"type":"string"},"type":"array"},"preferred":{"anyOf":[{"enum":["tools/call","other"],"type":"string"},{"type":"null"}]}},"required":["allowed","preferred"],"type":"object"})");

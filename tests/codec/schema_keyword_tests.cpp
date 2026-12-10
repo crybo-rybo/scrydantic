@@ -63,7 +63,7 @@ static_assert(
     R"("active":{"title":"Is \"active\"","type":"boolean"},)"
     R"("labels":{"items":{"type":"string"},"maxItems":3,"title":"Labels","type":"array"},)"
     R"("name":{"title":"Display name","type":"string"},)"
-    R"("seats":{"maximum":2147483647,"minimum":1,"title":"Seats","type":"integer"},)"
+    R"("seats":{"minimum":1,"title":"Seats","type":"integer"},)"
     R"("tier":{"description":"What is paid for","enum":["free","paid"],)"
     R"("title":"Plan","type":"string"},)"
     R"("untitled":{"type":"string"}},)"
@@ -84,9 +84,8 @@ struct Contact {
 static_assert(
     scrydantic::schema_v<Contact> ==
     R"({"additionalProperties":false,"properties":{)"
-    R"("extension":{"anyOf":[{"maximum":32767,"minimum":-32768,)"
-    R"("title":"Extension","type":"integer"},{"type":"null"}]},)"
-    R"("floor":{"maximum":32767,"minimum":-32768,"title":"Floor","type":"integer"},)"
+    R"("extension":{"anyOf":[{"title":"Extension","type":"integer"},{"type":"null"}]},)"
+    R"("floor":{"title":"Floor","type":"integer"},)"
     R"("nickname":{"anyOf":[{"title":"Nickname","type":"string"},{"type":"null"}],)"
     R"("default":null,"description":"If any"}},)"
     R"("required":["extension","floor"],"type":"object"})");
@@ -279,7 +278,7 @@ static_assert(scrydantic::schema_v<Gauge> ==
               R"({"additionalProperties":false,"properties":{"pressure":{)"
               R"("$comment":"a b","deprecated":true,"description":"Pressure",)"
               R"("examples":[1,{"b":2.50,"a":[]},null],)"
-              R"("maximum":2147483647,"minimum":0,"readOnly":false,)"
+              R"("minimum":0,"readOnly":false,)"
               R"("title":"Gauge pressure","type":"integer","x-scale":1e3,)"
               R"("x-unit":"kPa"}},"required":["pressure"],"type":"object"})");
 

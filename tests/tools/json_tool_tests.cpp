@@ -79,7 +79,7 @@ TEST_CASE("a tool with a Json parameter lists the empty schema for it") {
       R"({"additionalProperties":false,"properties":{"document":{}},"required":["document"],"type":"object"})");
   CHECK(tools[3].input_schema.text ==
         R"({"additionalProperties":false,"properties":{"document":{},"revision":{)"
-        R"("maximum":18446744073709551615,"minimum":0,"type":"integer"}},)"
+        R"("minimum":0,"type":"integer"}},)"
         R"("required":["document","revision"],"type":"object"})");
   CHECK(tools[5].input_schema.text ==
         R"({"additionalProperties":false,"properties":{"label":{"anyOf":[{},)"

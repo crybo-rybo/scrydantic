@@ -210,12 +210,10 @@ static_assert(mentions(scrydantic::supported_value_diagnostic<Borrowed>(),
 
 // ---- Schemas -----------------------------------------------------------------
 
-constexpr std::string_view int64_schema =
-    R"({"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"})";
-constexpr std::string_view int32_schema =
-    R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"})";
+constexpr std::string_view int64_schema = R"({"type":"integer"})";
+constexpr std::string_view int32_schema = R"({"type":"integer"})";
 constexpr std::string_view item_schema =
-    R"({"additionalProperties":false,"properties":{"count":{"default":1,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"name":{"type":"string"}},"required":["name"],"type":"object"})";
+    R"({"additionalProperties":false,"properties":{"count":{"default":1,"type":"integer"},"name":{"type":"string"}},"required":["name"],"type":"object"})";
 constexpr std::string_view circle_schema =
     R"({"additionalProperties":false,"properties":{"radius":{"default":0,"type":"number"},"type":{"enum":["circle"],"type":"string"}},"required":["type"],"type":"object"})";
 constexpr std::string_view square_schema =
@@ -238,31 +236,27 @@ template <typename... Schemas>
 
 static_assert(
     scrydantic::schema_v<Request> ==
-    R"({"additionalProperties":false,"properties":{"id":{"anyOf":[{"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"},{"type":"string"}]}},"required":["id"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"id":{"anyOf":[{"type":"integer"},{"type":"string"}]}},"required":["id"],"type":"object"})");
 static_assert(scrydantic::input_schema_v<Request> == scrydantic::schema_v<Request>);
-static_assert(
-    scrydantic::schema_v<Id> ==
-    R"({"anyOf":[{"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"},{"type":"string"}]})");
+static_assert(scrydantic::schema_v<Id> ==
+              R"({"anyOf":[{"type":"integer"},{"type":"string"}]})");
 // An integer is valid against both of these, which "anyOf" allows.
-static_assert(
-    scrydantic::schema_v<Count> ==
-    R"({"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"number"}]})");
+static_assert(scrydantic::schema_v<Count> ==
+              R"({"anyOf":[{"type":"integer"},{"type":"number"}]})");
 // Alternative order, whatever the kinds.
-static_assert(
-    scrydantic::schema_v<Natural> ==
-    R"({"anyOf":[{"type":"number"},{"maximum":18446744073709551615,"minimum":0,"type":"integer"}]})");
+static_assert(scrydantic::schema_v<Natural> ==
+              R"({"anyOf":[{"type":"number"},{"minimum":0,"type":"integer"}]})");
 static_assert(
     scrydantic::schema_v<Every> ==
-    R"({"anyOf":[{"type":"null"},{"type":"boolean"},{"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"},{"enum":["fast","careful"],"type":"string"},{"items":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"maxItems":2,"minItems":2,"type":"array"},{"additionalProperties":{"type":"boolean"},"type":"object"}]})");
+    R"({"anyOf":[{"type":"null"},{"type":"boolean"},{"type":"integer"},{"enum":["fast","careful"],"type":"string"},{"items":{"type":"integer"},"maxItems":2,"minItems":2,"type":"array"},{"additionalProperties":{"type":"boolean"},"type":"object"}]})");
 // A lone aggregate without a tag is the plain object it is anywhere.
 static_assert(
     scrydantic::schema_v<Verbosity> ==
     R"({"anyOf":[{"type":"boolean"},{"additionalProperties":false,"properties":{"type":{"type":"string"},"verbose":{"default":false,"type":"boolean"}},"required":["type"],"type":"object"}]})");
 // An optional joins null to the variant's own anyOf, as it does for a tagged
 // union.
-static_assert(
-    scrydantic::schema_v<std::optional<Id>> ==
-    R"({"anyOf":[{"maximum":9223372036854775807,"minimum":-9223372036854775808,"type":"integer"},{"type":"string"},{"type":"null"}]})");
+static_assert(scrydantic::schema_v<std::optional<Id>> ==
+              R"({"anyOf":[{"type":"integer"},{"type":"string"},{"type":"null"}]})");
 // A member's own keywords stand beside the anyOf.
 static_assert(mentions(scrydantic::schema_v<Places>,
                        R"(],"description":"Who asked"})"));
@@ -524,7 +518,7 @@ TEST_CASE("the selected alternative reports its own issues at the usual paths") 
   CHECK(rejection<Every>(R"({"a":1,"b":true,"c":null})") ==
         Lines{"wrong_type $.a must be a boolean", "wrong_type $.c must be a boolean"});
   CHECK(rejection<Request>(R"({"id":9223372036854775808})") ==
-        Lines{"out_of_range $.id is outside the integer range"});
+        Lines{"out_of_range $.id must be at most 9223372036854775807"});
   CHECK(rejection<OneOrMany>(R"([{"name":"a"},{"name":1,"extra":2},7])") ==
         Lines{"unknown_member $[1] contains unknown member \"extra\"",
               "wrong_type $[1].name must be a string",
@@ -579,7 +573,7 @@ TEST_CASE("a number too large for a double is not JSON, whatever would read it")
 
 TEST_CASE("without a floating-point alternative an integer is held to its range") {
   CHECK(rejection<Id>("9223372036854775808") ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at most 9223372036854775807"});
   CHECK(rejection<Id>("1.5") == Lines{"wrong_type $ must be an integer or a string"});
   CHECK(rejection<Id>("18446744073709551616") ==
         Lines{"wrong_type $ must be an integer or a string"});
@@ -873,7 +867,7 @@ TEST_CASE("a variant with no string alternative takes a string for the value it 
   CHECK(rejection<std::vector<OneOrMany>>(R"(["[{\"name\":1}]"])", structures) ==
         Lines{"wrong_type $[0][0].name must be a string"});
   CHECK(rejection<std::variant<std::int32_t, bool>>(R"("2147483648")", scalars) ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at most 2147483647"});
 }
 
 // ---- Tools -------------------------------------------------------------------

@@ -345,9 +345,9 @@ TEST_CASE("a string that spells an integer decodes as the integer") {
 
   CHECK(*scrydantic::decode<std::int16_t>(R"("300")", scalars) == 300);
   CHECK(rejection<std::int16_t>(R"("70000")", scalars) ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at most 32767"});
   CHECK(rejection<std::uint32_t>(R"("-1")", scalars) ==
-        Lines{"out_of_range $ is outside the integer range"});
+        Lines{"out_of_range $ must be at least 0"});
   CHECK(rejection<std::int32_t>(R"("5.0")", scalars) ==
         Lines{"wrong_type $ must be an integer"});
 
@@ -631,7 +631,7 @@ TEST_CASE("an issue inside a coerced structure keeps the outer path") {
                             structures) ==
         Lines{"unknown_member $.home contains unknown member \"street\"",
               "wrong_type $.home.city must be a string",
-              "out_of_range $.home.zip is outside the integer range",
+              "out_of_range $.home.zip must be at least 0",
               "missing_member $.work.city is a required member",
               "wrong_type $.scores[1] must be an integer",
               "wrong_type $.scores[2] must be an integer",

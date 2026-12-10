@@ -229,13 +229,11 @@ static_assert(scrydantic::schema_v<std::map<std::string, Option>> ==
 static_assert(scrydantic::schema_v<std::variant<Option, std::int32_t>> ==
               R"({"anyOf":[{"oneOf":[{"const":"value1","title":"First option"},)"
               R"({"const":"value2","title":"Second option"}],"type":"string"},)"
-              R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"}]})");
+              R"({"type":"integer"}]})");
 static_assert(scrydantic::schema_v<std::vector<std::variant<Option, std::int32_t>>> ==
               R"({"items":{"anyOf":[{"oneOf":[{"const":"value1",)"
               R"("title":"First option"},{"const":"value2","title":"Second option"}],)"
-              R"("type":"string"},)"
-              R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"}]},)"
-              R"("type":"array"})");
+              R"("type":"string"},{"type":"integer"}]},"type":"array"})");
 static_assert(
     scrydantic::schema_v<std::vector<std::vector<Option>>> ==
     R"({"items":{"items":{"anyOf":[{"const":"value1","title":"First option"},)"

@@ -41,10 +41,9 @@ names_of(const std::vector<scrydantic::BoundTool<>>& tools) {
       tools.front().description != description) {
     return false;
   }
-  const auto expected_schema =
-      R"({"additionalProperties":false,"properties":{")" + parameter +
-      R"(":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[")" +
-      parameter + R"("],"type":"object"})";
+  const auto expected_schema = R"({"additionalProperties":false,"properties":{")" +
+                               parameter + R"(":{"type":"integer"}},"required":[")" +
+                               parameter + R"("],"type":"object"})";
   const auto echoed =
       tools.front().invoke(scrydantic::Json{.text = "{\"" + parameter + "\":7}"});
   return tools.front().input_schema.text == expected_schema && echoed &&
@@ -56,10 +55,9 @@ names_of(const std::vector<scrydantic::BoundTool<>>& tools) {
 // decodes the name the other unit gave it.
 [[nodiscard]] bool is_twice(HandBound (*const bind)(std::string_view),
                             const std::string& parameter, const std::string& other) {
-  const auto expected_schema =
-      R"({"additionalProperties":false,"properties":{")" + parameter +
-      R"(":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[")" +
-      parameter + R"("],"type":"object"})";
+  const auto expected_schema = R"({"additionalProperties":false,"properties":{")" +
+                               parameter + R"(":{"type":"integer"}},"required":[")" +
+                               parameter + R"("],"type":"object"})";
   const HandBound called = bind("{\"" + parameter + "\":7}");
   return called.schema == expected_schema && called.result == 14 &&
          !bind("{\"" + other + "\":7}").result;
@@ -77,7 +75,7 @@ names_of(const std::vector<scrydantic::BoundTool<>>& tools) {
   const auto expected_schema =
       R"({"additionalProperties":false,"properties":{"count":{"maximum":)" +
       std::to_string(cap) +
-      R"(,"minimum":-2147483648,"type":"integer"}},"required":["count"],"type":"object"})";
+      R"(,"type":"integer"}},"required":["count"],"type":"object"})";
   if (tools.size() != 1 || tools.front().input_schema.text != expected_schema ||
       bind(arguments(cap)).schema != expected_schema) {
     return false;
@@ -95,8 +93,7 @@ names_of(const std::vector<scrydantic::BoundTool<>>& tools) {
 [[nodiscard]] bool is_padded(const std::vector<scrydantic::BoundTool<>>& tools,
                              HandBound (*const bind)(std::string_view),
                              const bool defaulted) {
-  const std::string integer =
-      R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"})";
+  const std::string integer = R"({"type":"integer"})";
   const auto expected_schema =
       R"({"additionalProperties":false,"properties":{"count":)" + integer +
       R"(,"pad":)" + integer + R"(},"required":["count")" +

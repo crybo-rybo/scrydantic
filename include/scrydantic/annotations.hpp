@@ -617,8 +617,10 @@ inline constexpr transparent_t transparent{};
 /// decoding rejects a value outside it in the same words:
 /// `[[= scrydantic::range{.min = 0, .max = 150}]] std::int32_t age;` has the
 /// schema `{"maximum":150,"minimum":0,"type":"integer"}` and rejects 151 with
-/// `$.age must be at most 150`. Where a range sets no lower or no upper bound, an
-/// integer member keeps its type's, and a floating-point member has none.
+/// `$.age must be at most 150`. Where a range sets no lower or no upper bound,
+/// the schema omits that bound, except that an unsigned integer member keeps
+/// `"minimum":0` when no lower bound is set. Decoding still holds an integer to
+/// its type's range, and names the type's limit when a value is past it.
 ///
 /// A range sets at least one bound, and at most one of `min` and
 /// `exclusive_min`, and of `max` and `exclusive_max`. Each bound must be exactly a

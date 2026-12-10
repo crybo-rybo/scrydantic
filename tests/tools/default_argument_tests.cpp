@@ -174,8 +174,7 @@ model_message(const scrydantic::Result<scrydantic::Json>& result) {
   return result.error().model_message;
 }
 
-constexpr std::string_view int32_schema =
-    R"({"maximum":2147483647,"minimum":-2147483648,"type":"integer"})";
+constexpr std::string_view int32_schema = R"({"type":"integer"})";
 
 } // namespace
 
@@ -283,7 +282,7 @@ TEST_CASE("a defaulted parameter keeps its annotations and its passing conventio
       R"({"additionalProperties":false,"properties":{)"
       R"("fill":{"description":"What to pad with","maxLength":1,"minLength":1,"type":"string"},)"
       R"("line":{"type":"string"},)"
-      R"("margin":{"additionalProperties":false,"properties":{"width":{"default":2,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"},)"
+      R"("margin":{"additionalProperties":false,"properties":{"width":{"default":2,"type":"integer"}},"required":[],"type":"object"},)"
       R"("repeat":{"maximum":4,"minimum":0,"type":"integer"}},)"
       R"("required":["line"],"type":"object"})");
   CHECK(pad(json(R"({"line":"x"})"))->text == R"("**x**")");

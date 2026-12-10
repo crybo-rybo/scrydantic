@@ -74,7 +74,7 @@ static_assert(scrydantic::keys_v<Limits<screaming_snake_case>> ==
               std::array<std::string_view, 3>{"MAX_TOKENS", "MODEL", "READ_ONLY_HINT"});
 static_assert(
     scrydantic::schema_v<Limits<kebab_case>> ==
-    R"({"additionalProperties":false,"properties":{"max-tokens":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"model":{"type":"string"},"read-only-hint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","read-only-hint"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"max-tokens":{"default":0,"type":"integer"},"model":{"type":"string"},"read-only-hint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","read-only-hint"],"type":"object"})");
 
 // ---- Identifiers, one at a time ------------------------------------------------
 
@@ -247,7 +247,7 @@ struct[[= rename_all{camel_case}]] Settings {
 
 static_assert(
     scrydantic::schema_v<Settings> ==
-    R"({"additionalProperties":false,"properties":{"rateLimits":{"additionalProperties":false,"default":{"max-tokens":5,"model":"m","read-only-hint":null},"properties":{"max-tokens":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"model":{"type":"string"},"read-only-hint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","read-only-hint"],"type":"object"},"retryPolicy":{"additionalProperties":false,"default":{"max_attempts":3},"properties":{"max_attempts":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":[],"type":"object"},"waterLevel":{"default":"HIGH_WATER","enum":["LOW_WATER","HIGH_WATER","OFF"],"type":"string"}},"required":[],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"rateLimits":{"additionalProperties":false,"default":{"max-tokens":5,"model":"m","read-only-hint":null},"properties":{"max-tokens":{"default":0,"type":"integer"},"model":{"type":"string"},"read-only-hint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","read-only-hint"],"type":"object"},"retryPolicy":{"additionalProperties":false,"default":{"max_attempts":3},"properties":{"max_attempts":{"default":0,"type":"integer"}},"required":[],"type":"object"},"waterLevel":{"default":"HIGH_WATER","enum":["LOW_WATER","HIGH_WATER","OFF"],"type":"string"}},"required":[],"type":"object"})");
 
 // Class annotations beside the rule read the members it renamed.
 struct[[ = rename_all{camel_case}, = scrydantic::skip_null ]] Sparse {
@@ -260,7 +260,7 @@ struct[[ = rename_all{camel_case}, = scrydantic::skip_null ]] Sparse {
 
 static_assert(
     scrydantic::schema_v<Sparse> ==
-    R"({"additionalProperties":false,"properties":{"pageIndex":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"pageSize":{"anyOf":[{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},{"type":"null"}]},"rowOffset":{"default":0,"description":"Rows to leave out","maximum":2147483647,"minimum":-2147483648,"type":"integer"}},"required":["pageIndex"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"pageIndex":{"type":"integer"},"pageSize":{"anyOf":[{"type":"integer"},{"type":"null"}]},"rowOffset":{"default":0,"description":"Rows to leave out","type":"integer"}},"required":["pageIndex"],"type":"object"})");
 
 // A field that reaches an object through a flattened member follows the class
 // that declares it: the flattened class's rule, and not the enclosing one's.
@@ -347,7 +347,7 @@ static_assert(scrydantic::keys_v<scrydantic::arguments_t<^^resize>> ==
               std::array<std::string_view, 2>{"max_width", "size_limits"});
 static_assert(
     scrydantic::input_schema_v<scrydantic::arguments_t<^^resize>> ==
-    R"({"additionalProperties":false,"properties":{"max_width":{"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"size_limits":{"additionalProperties":false,"properties":{"maxTokens":{"default":0,"maximum":2147483647,"minimum":-2147483648,"type":"integer"},"model":{"type":"string"},"readOnlyHint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","readOnlyHint"],"type":"object"}},"required":["max_width","size_limits"],"type":"object"})");
+    R"({"additionalProperties":false,"properties":{"max_width":{"type":"integer"},"size_limits":{"additionalProperties":false,"properties":{"maxTokens":{"default":0,"type":"integer"},"model":{"type":"string"},"readOnlyHint":{"anyOf":[{"type":"boolean"},{"type":"null"}]}},"required":["model","readOnlyHint"],"type":"object"}},"required":["max_width","size_limits"],"type":"object"})");
 static_assert(std::same_as<scrydantic::arguments_t<^^search>, Search>);
 static_assert(scrydantic::keys_v<scrydantic::arguments_t<^^search>> ==
               std::array<std::string_view, 2>{"pageSize", "searchText"});

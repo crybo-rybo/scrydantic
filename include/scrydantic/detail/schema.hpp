@@ -98,26 +98,21 @@ consteval void append_typed_schema(std::vector<char>& output,
   append_schema_object(output, std::move(keywords));
 }
 
-// An integer has one lower and one upper bound: the constraints' where they set
-// one, which a valid constraint keeps within the type, and the type's own where
-// they do not.
+// An integer emits only author-specified bounds, except that an unsigned
+// integer emits "minimum":0 when no lower bound is set, since non-negativity is
+// domain information. The type's own limits are left out: they are noise in a
+// prompt, and a 64-bit one is not exactly a double, which a JavaScript
+// validator reads it as. Decoding still enforces the C++ type's exact range,
+// and its issue names the limit a value is past (read_integer()).
 consteval void append_integer_schema(std::vector<char>& output,
                                      const std::meta::info type,
                                      schema_keywords keywords) {
-  const auto bounded = [&keywords](const std::string_view inclusive,
-                                   const std::string_view exclusive) {
-    return std::ranges::any_of(keywords, [&](const schema_keyword& keyword) {
-      return keyword.key == inclusive || keyword.key == exclusive;
-    });
-  };
-  const auto numeric = numeric_type_of(type);
-  if (!bounded("minimum", "exclusiveMinimum")) {
-    keywords.push_back(
-        {.key = "minimum",
-         .value = bound_text(integer_bound(true, numeric.lowest_magnitude))});
-  }
-  if (!bounded("maximum", "exclusiveMaximum")) {
-    keywords.push_back({.key = "maximum", .value = decimal(numeric.maximum)});
+  const bool has_lower_bound =
+      std::ranges::any_of(keywords, [](const schema_keyword& keyword) {
+        return keyword.key == "minimum" || keyword.key == "exclusiveMinimum";
+      });
+  if (!std::meta::is_signed_type(type) && !has_lower_bound) {
+    keywords.push_back({.key = "minimum", .value = "0"});
   }
   append_typed_schema(output, "integer", std::move(keywords));
 }
