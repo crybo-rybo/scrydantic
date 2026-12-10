@@ -809,8 +809,10 @@ wrong JSON kind, out-of-range number, unknown enumerator, failed constraint or
 validator, or any issue inside a nested aggregate, container, map, variant, or
 transparent wrapper — the member keeps its default (or stays disengaged for a
 `skip_null` `std::optional`) with no partial mutation, and no issue is reported.
-Absent members and `null` behave as they do without the annotation, and any
-class validator on the enclosing struct still runs on the resulting object.
+An absent member keeps its default and `null` disengages a `std::optional`, as
+they do without the annotation. On any other member `null` is a value that
+fails to decode, so the member keeps its default. A class validator on the
+enclosing struct still runs on the resulting object.
 Like `ignore_unknown` and `DecodeOptions`, `default_on_error` does not change
 `encode`, `encode_verbatim`, `schema_v`, `input_schema_v`, or `fields_v`.
 

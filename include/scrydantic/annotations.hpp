@@ -528,10 +528,11 @@ struct default_on_error_t {};
 /// usual; if decoding fails for any reason (wrong JSON kind, out-of-range
 /// number, failed constraint, failed validator, or any issue inside a nested
 /// value), the member keeps its default — or stays disengaged for a skip_null
-/// `std::optional` — and no issue is reported. Absent members and `null` behave
-/// as they do without the annotation. Encoding and generated schemas do not
-/// change: like scrydantic::ignore_unknown, this says what the decoder
-/// tolerates, not what a producer should send.
+/// `std::optional` — and no issue is reported. An absent member keeps its
+/// default and `null` disengages a `std::optional`, as without the annotation;
+/// on any other member `null` fails to decode, so the member keeps its default.
+/// Encoding and generated schemas do not change: like scrydantic::ignore_unknown,
+/// this says what the decoder tolerates, not what a producer should send.
 inline constexpr default_on_error_t default_on_error{};
 
 /// Type of the flatten annotation.

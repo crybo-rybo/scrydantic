@@ -802,6 +802,21 @@ private:
     return {};
   }
 
+  // Why default_on_error does not apply to a required `member`, and how to make
+  // it optional on input. A tool parameter has no default member initializer,
+  // and a default argument is rejected beside default_on_error, so only
+  // skip_null is left to it.
+  static consteval std::string
+  required_default_on_error_problem(const std::meta::info member) {
+    if (std::meta::is_nonstatic_data_member(member)) {
+      return "is required on input, so scrydantic::default_on_error does not apply "
+             "to it; give it a default member initializer or apply "
+             "scrydantic::skip_null to a std::optional";
+    }
+    return "is required on input, so scrydantic::default_on_error does not apply to "
+           "it; make it a std::optional with scrydantic::skip_null";
+  }
+
   static consteval std::string check_member_annotations(const std::meta::info member,
                                                         const std::string& here) {
     if (has_annotation(member, ^^flatten_t)) {
@@ -829,10 +844,7 @@ private:
       return at_path(here, "carries both skip_null and emit_null");
     }
     if (has_annotation(member, ^^default_on_error_t) && !is_optional_on_input(member)) {
-      return at_path(here,
-                     "is required on input, so scrydantic::default_on_error does not "
-                     "apply to it; give it a default member initializer or apply "
-                     "scrydantic::skip_null to a std::optional");
+      return at_path(here, required_default_on_error_problem(member));
     }
     if (auto text = check_member_misplaced_annotations(member, here); !text.empty()) {
       return text;
